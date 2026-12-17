@@ -1,0 +1,56 @@
+name: Frontend CI
+
+# 任何分支 push、以及對 main 的 PR 都會跑；main 的 ruleset 要求 lint + test + build 通過才能合併
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 同一分支連續 push 時，取消舊的那次執行
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # 規則見 eslint.config.js：error 才會擋，既有技術債為 warning
+      - run: npm run lint
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Karma + Jasmine，跑一次就結束（不 watch），使用 runner 內建的 Chrome
+      - run: npx ng test --watch=false --browsers=ChromeHeadless --no-progress
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # production build，同時做 TypeScript 型別檢查與 bundle budget 檢查
+      - run: npm run build
