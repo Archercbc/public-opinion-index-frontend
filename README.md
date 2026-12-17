@@ -1,5 +1,6 @@
 # 社交媒體分析系統 - 前端
 
+![Frontend CI](https://github.com/Archercbc/public-opinion-index-frontend/actions/workflows/ci.yml/badge.svg?branch=main)
 ![專案狀態](https://img.shields.io/badge/狀態-活躍開發-green)
 ![Angular版本](https://img.shields.io/badge/Angular-19.2.12-blue)
 ![授權](https://img.shields.io/badge/授權-MIT-green)
@@ -15,6 +16,7 @@
 - [安裝指南](#安裝指南)
 - [開發指南](#開發指南)
 - [API 整合](#api-整合)
+- [CI 與分支規則](#ci-與分支規則)
 - [部署說明](#部署說明)
 
 ## 🎯 專案概述
@@ -344,7 +346,7 @@ onMapClick(event: MouseEvent, area: string) {
 
 ### 系統需求
 
-- **Node.js**: 18.x 或更高版本
+- **Node.js**: 20.x（版本以 `.nvmrc` 為準，CI 同步使用）
 - **npm**: 9.x 或更高版本
 - **Angular CLI**: 19.x
 
@@ -561,14 +563,65 @@ ng build --base-href=/your-repo-name/
 - 圖片懶載入
 - 路由懶載入
 
-### 測試
+### 測試與 Lint（本機）
+
+與 CI 跑的指令完全相同，push 前建議先在本機跑過：
 
 ```bash
-# 單元測試
-npm test
+cd frontend
+npm ci                                                        # 依 package-lock.json 安裝
 
-# E2E 測試（如已配置）
-npm run e2e
+npm run lint                                                  # ESLint（規則見 eslint.config.js）
+npx ng test --watch=false --browsers=ChromeHeadless           # 單元測試跑一次就結束
+npm run build                                                 # production build
+```
+
+開發時想邊改邊跑測試，用 `npm test`（watch 模式，會開瀏覽器）。
+
+## 🔁 CI 與分支規則
+
+### 分支規則（GitHub Ruleset：`main-protect`）
+
+- **禁止直接 push 到 `main`**，包含 repo 擁有者，一律開分支 → 發 Pull Request → 合併。
+- 禁止 force push 與刪除 `main`。
+- PR 必須通過 `lint`、`test`、`build` 三個檢查才能合併。
+- 不要求他人 approve（單人開發，避免自己卡住自己）。
+
+建議流程：
+
+```bash
+git switch -c feature/xxx
+# ...修改...
+git push -u origin feature/xxx
+gh pr create --base main
+```
+
+### GitHub Actions（`.github/workflows/ci.yml`）
+
+觸發時機：**任何分支 push** 與 **對 `main` 的 PR**。Node 版本讀 `.nvmrc`。
+
+| Job | 指令 | 失敗代表 |
+|------|------|------|
+| `lint` | `npm run lint` | 違反 ESLint error 級規則（TypeScript 與 HTML template） |
+| `test` | `ng test --watch=false --browsers=ChromeHeadless` | 元件無法建立、service 注入失敗、spec 斷言失敗 |
+| `build` | `npm run build` | TypeScript 型別錯誤、template 編譯錯誤、bundle 超過 budget |
+
+CI 不呼叫後端 API：測試使用 `provideHttpClientTesting()`，HTTP 請求不會真的送出。
+
+### Lint 規則說明（`eslint.config.js`）
+
+- 基底：`@eslint/js` recommended、`typescript-eslint` recommended + stylistic、`angular-eslint` 的 TS / template / accessibility 規則。
+- **既有技術債降為 warning**（CI 會列出但不擋）：`no-explicit-any`、`no-unused-vars`、`no-empty`、`prefer-const`、template 的鍵盤 / focus / alt 等。導入時約 549 筆，清完某一條後請改回 `"error"`。
+- 其他規則維持 error，新程式碼違反就會擋下 PR。
+- 可自動修的部分：`npx ng lint --fix`。
+
+### 撰寫測試
+
+- 每個 component 都有對應的 `*.spec.ts`。
+- 元件或 service 有用到 `HttpClient` / `ActivatedRoute` 時，`TestBed` 需加上：
+
+```typescript
+providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
 ```
 
 ## 🔗 相關資源
