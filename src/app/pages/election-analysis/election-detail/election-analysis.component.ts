@@ -849,7 +849,6 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 圖表選項 - 動態調整標籤顯示
   get lineChartOptions(): any {
-    const component = this;
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -984,7 +983,7 @@ export class ElectionAnalysisComponent implements OnInit {
 
               const formattedValue = value.toLocaleString('zh-TW');
 
-              if (component.selectedCandidateForTimeChart && dataset.label) {
+              if (this.selectedCandidateForTimeChart && dataset.label) {
                 const positiveData = dataset.positiveData;
                 const negativeData = dataset.negativeData;
 
@@ -1002,12 +1001,12 @@ export class ElectionAnalysisComponent implements OnInit {
                 }
               }
 
-              return component.isLocalElection
+              return this.isLocalElection
                 ? `${label} · ${formattedValue} 則留言`
                 : `${label} - 累計評論總網友數: ${formattedValue}`;
             },
             afterLabel: (context: any) => {
-              if (!component.selectedCandidateForTimeChart) {
+              if (!this.selectedCandidateForTimeChart) {
                 const allDatasets = context.chart.data.datasets;
                 const dataIndex = context.dataIndex;
                 const allValues = allDatasets
@@ -1053,9 +1052,9 @@ export class ElectionAnalysisComponent implements OnInit {
             font: {
               size: 10
             },
-            maxTicksLimit: component.dynamicChartOptions.maxTicksLimit,
-            autoSkip: component.dynamicChartOptions.autoSkip,
-            maxRotation: component.dynamicChartOptions.maxRotation,
+            maxTicksLimit: this.dynamicChartOptions.maxTicksLimit,
+            autoSkip: this.dynamicChartOptions.autoSkip,
+            maxRotation: this.dynamicChartOptions.maxRotation,
             minRotation: 0,
             padding: 8
           },
@@ -1070,7 +1069,7 @@ export class ElectionAnalysisComponent implements OnInit {
           beginAtZero: true,
           title: {
             display: true,
-            text: component.isLocalElection ? '累計留言數' : '累計評論總網友數',
+            text: this.isLocalElection ? '累計留言數' : '累計評論總網友數',
             color: '#94a3b8',
             font: {
               size: 12,
