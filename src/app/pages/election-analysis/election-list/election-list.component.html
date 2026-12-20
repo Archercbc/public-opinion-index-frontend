@@ -44,13 +44,13 @@
     <div class="elections-grid">
       <article
         class="election-card hud-panel"
-        [class.is-disabled]="isBlocked(election)"
+        [class.is-disabled]="election.disabled"
         [class.is-soon]="election.coming_soon || election.disabled"
         *ngFor="let election of filteredElections; let i = index"
-        [style.pointer-events]="isBlocked(election) ? 'none' : 'auto'"
-        (click)="!isBlocked(election) && viewElectionDetails(election.election_id)"
-        (keyup.enter)="!isBlocked(election) && viewElectionDetails(election.election_id)"
-        [attr.tabindex]="isBlocked(election) ? -1 : 0"
+        [style.pointer-events]="election.disabled ? 'none' : 'auto'"
+        (click)="!election.disabled && viewElectionDetails(election.election_id)"
+        (keyup.enter)="!election.disabled && viewElectionDetails(election.election_id)"
+        [attr.tabindex]="election.disabled ? -1 : 0"
         role="button">
         <span class="hud-corner tl" aria-hidden="true"></span>
         <span class="hud-corner tr" aria-hidden="true"></span>
@@ -86,24 +86,17 @@
 
         <div class="candidates-preview" *ngIf="!election.disabled && election.candidates?.length">
           <div class="preview-head">
-            <span>{{ election.type === 'local' ? '選區概況' : '候選人預覽' }}</span>
+            <span>候選人預覽</span>
             <span>{{ getCandidateCount(election) }} 人</span>
           </div>
-
-          <!-- 兩張卡都用頭像列，高度才會對齊 -->
-          <div class="local-preview">
-            <span class="local-stat" *ngIf="election.type === 'local'">{{ getCountyCount(election) }} 縣市</span>
-            <div class="avatar-row">
-              <img
-                *ngFor="let candidate of election.candidates.slice(0, 8)"
-                [src]="candidate.photo"
-                [alt]="candidate.name"
-                [title]="candidate.name"
-                class="avatar-chip"
-                onerror="this.src='/assets/images/default-candidate.jpg'">
-              <span class="more-avatars" *ngIf="election.candidates.length > 8">
-                +{{ election.candidates.length - 8 }}
-              </span>
+          <div class="candidates-list">
+            <div class="candidate-item" *ngFor="let candidate of election.candidates">
+              <img [src]="candidate.photo" [alt]="candidate.name" class="candidate-photo"
+                   onerror="this.src='/assets/images/default-candidate.jpg'">
+              <div class="candidate-info">
+                <span class="candidate-name">{{ candidate.name }}</span>
+                <span class="candidate-party">{{ candidate.party }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -114,9 +107,9 @@
         </div>
 
         <div class="card-action">
-          <span class="action-btn" [class.disabled]="isBlocked(election)">
-            <i [class]="isBlocked(election) ? 'cil-calendar-check' : 'cil-chart-line'" aria-hidden="true"></i>
-            {{ isBlackout(election) ? '民調封關中' : (election.disabled ? '敬請期待' : '進入戰情') }}
+          <span class="action-btn" [class.disabled]="election.disabled">
+            <i [class]="election.disabled ? 'cil-calendar-check' : 'cil-chart-line'" aria-hidden="true"></i>
+            {{ election.disabled ? '敬請期待' : '進入戰情' }}
           </span>
         </div>
       </article>
