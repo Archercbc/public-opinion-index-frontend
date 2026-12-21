@@ -6,6 +6,29 @@ export interface MayoralTrendDay {
   cumulative: number;
 }
 
+export interface MayoralTrendPoint {
+  date: string;
+  daily_comments?: number;
+  total_count?: number;
+  positive?: number;
+  negative?: number;
+  sentiment_counts?: Record<string, number>;
+}
+
+export function mayoralDailyCounts(points: readonly MayoralTrendPoint[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const byDate = new Map(points.filter(point => /^\d{4}-\d{2}-\d{2}$/.test(point.date)
+    && Number.isFinite(Date.parse(point.date))).map(point => [point.date, point]));
+  let previousTotal = 0;
+  for (const [date, point] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+    const total = point.total_count ?? previousTotal;
+    const count = point.daily_comments ?? Math.max(0, total - previousTotal);
+    counts.set(date, Number.isFinite(count) ? Math.max(0, count) : 0);
+    previousTotal = point.total_count ?? previousTotal + count;
+  }
+  return counts;
+}
+
 export const MAYORAL_ELECTION_MARK_COLOR = '#fda4a4';
 export const MAYORAL_PEAK_MARK_COLOR = '#fbbf67';
 

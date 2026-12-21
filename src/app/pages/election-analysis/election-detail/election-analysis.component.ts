@@ -16,14 +16,8 @@ import {
 } from './mayoral-2026-results';
 import {
   buildMayoralTrendDays, createMayoralTrendMarkers, MAYORAL_ELECTION_MARK_COLOR,
-  MAYORAL_PEAK_MARK_COLOR, MayoralTrendDay
+  MAYORAL_PEAK_MARK_COLOR, mayoralDailyCounts, MayoralTrendDay, MayoralTrendPoint
 } from './mayoral-trend-sync';
-
-interface DailyMayoralPoint {
-  date: string;
-  daily_comments?: number;
-  total_count?: number;
-}
 
 // 自定義數據集類型
 interface CustomChartDataset {
@@ -69,6 +63,9 @@ interface CustomChartDataset {
 export class ElectionAnalysisComponent implements OnInit {
   @ViewChild('mapContainer') mapContainer!: ElementRef;
   @ViewChild('mayoralTitle') mayoralTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralMapHeading') mayoralMapHeading?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralSentimentHeading') mayoralSentimentHeading?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralCountySearch') mayoralCountySearch?: ElementRef<HTMLInputElement>;
   @ViewChild('mayoralResultsTitle') mayoralResultsTitle?: ElementRef<HTMLHeadingElement>;
   @ViewChild('mayoralTrendsTitle') mayoralTrendsTitle?: ElementRef<HTMLHeadingElement>;
   @ViewChild('mayoralPreviewTitle') mayoralPreviewTitle?: ElementRef<HTMLHeadingElement>;
@@ -133,6 +130,28 @@ export class ElectionAnalysisComponent implements OnInit {
   mayoralCandidateBarOptions: ChartOptions<'bar'> = {};
   mayoralTrendDays: MayoralTrendDay[] = [];
   mayoralTrendIndex = 0;
+  mayoralLatestTrendIndex = 0;
+  private mayoralCandidateSeries: { label: string; color: string; data: number[] }[] = [];
+  private readonly mayoralCountyTrendColors = ['#8ab7ff', '#fda4a4', '#ffd083', '#c4a6fa', '#d2e6ed', '#79c9b7'];
+
+  get mayoralTrendScope(): string {
+    if (this.currentView === 'candidate' && this.selectedCandidate) return this.selectedCandidate.name;
+    return this.currentView === 'city' ? this.selectedCountyName : '全台';
+  }
+
+  get mayoralTrendBreakdown() {
+    return this.currentView === 'city' ? this.mayoralCandidateSeries.map(({ label, color, data }) => ({
+      label,
+      color,
+      cumulative: data[this.mayoralTrendIndex],
+      count: data[this.mayoralTrendIndex] - (data[this.mayoralTrendIndex - 1] ?? 0)
+    })) : [];
+  }
+
+  changeMayoralTrendDate(input: HTMLInputElement): void {
+    this.selectMayoralTrendDate(input.value);
+    input.value = this.mayoralSelectedTrendDay?.date ?? '';
+  }
   mayoralElectionTrendIndex = -1;
   mayoralLinkedLineOptions: ChartOptions<'line'> = {};
 
@@ -200,6 +219,23 @@ export class ElectionAnalysisComponent implements OnInit {
     if (!this.mayoralPreviewPinned) this.mayoralPreviewCounty = countyId;
   }
 
+  openMayoralMap(): void {
+    this.focusMayoralSection(this.mayoralMapHeading?.nativeElement);
+  }
+
+  openMayoralSentiment(): void {
+    this.focusMayoralSection(this.mayoralSentimentHeading?.nativeElement);
+  }
+
+  openMayoralDirectory(): void {
+    this.focusMayoralSection(this.mayoralCountySearch?.nativeElement);
+  }
+
+  openOnlyMayoralCounty(): void {
+    const matches = this.filteredCounties;
+    if (matches.length === 1) this.enterCityBattle(matches[0].id, matches[0].name);
+  }
+
   openMayoralPreview(): void {
     this.focusMayoralSection(this.mayoralPreviewTitle?.nativeElement);
   }
@@ -212,7 +248,7 @@ export class ElectionAnalysisComponent implements OnInit {
     this.focusMayoralSection(this.mayoralComparisonTitle?.nativeElement);
   }
 
-  private focusMayoralSection(title?: HTMLHeadingElement): void {
+  private focusMayoralSection(title?: HTMLElement): void {
     title?.focus({ preventScroll: true });
     title?.scrollIntoView({ block: 'start' });
   }
@@ -292,15 +328,11 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   openMayoralTrends(): void {
-    const title = this.mayoralTrendsTitle?.nativeElement;
-    title?.focus({ preventScroll: true });
-    title?.scrollIntoView({ block: 'start' });
+    this.focusMayoralSection(this.mayoralTrendsTitle?.nativeElement);
   }
 
   openMayoralResults(): void {
-    const title = this.mayoralResultsTitle?.nativeElement;
-    title?.focus({ preventScroll: true });
-    title?.scrollIntoView({ block: 'start' });
+    this.focusMayoralSection(this.mayoralResultsTitle?.nativeElement);
   }
 
   isMayoralSelectedResult(result: MayoralVoteResult): boolean {
@@ -1287,6 +1319,13 @@ export class ElectionAnalysisComponent implements OnInit {
 
     this.electionService.getElectionAnalysisData(candidateNames, days).subscribe({
       next: response => {
+        if (response?.success === false || response?.status === 'error') {
+          this.mayoralDataUnavailable = true;
+          this.isLoading = false;
+          this.isLoadingTimeData = false;
+          return;
+        }
+
         const rows: any[] = response?.candidates || response?.data || (Array.isArray(response) ? response : []);
         const byName = new Map(rows.map(candidate => [candidate.name ?? candidate.candidate_name, candidate]));
         const byId = new Map(rows.map(candidate => [candidate.id, candidate]));
@@ -1415,18 +1454,14 @@ export class ElectionAnalysisComponent implements OnInit {
     this.updateMayoralComparison();
   }
 
-  private updateMayoralDailyChart(): void {
+  private updateMayoralTrendCharts(): void {
     const selected = this.selectedCandidate;
-    const candidates = this.currentView === 'candidate' && selected ? [selected] : this.candidates.filter(candidate => candidate.visible);
+    const candidates = this.currentView === 'candidate' && selected
+      ? [selected] : this.candidates.filter(candidate => candidate.visible);
+    const series = this.getMayoralTrendSources(candidates, this.mayoralCountyTrendColors);
     const byDate = new Map<string, number>();
-    for (const candidate of candidates) {
-      const points = (candidate.time_series_stats?.stats_points ?? []) as DailyMayoralPoint[];
-      let previousTotal = 0;
-      for (const point of [...points].sort((a, b) => a.date.localeCompare(b.date))) {
-        const count = point.daily_comments ?? Math.max(0, (point.total_count ?? previousTotal) - previousTotal);
-        previousTotal = point.total_count ?? previousTotal + count;
-        byDate.set(point.date, (byDate.get(point.date) ?? 0) + count);
-      }
+    for (const { counts } of series) {
+      for (const [date, count] of counts) byDate.set(date, (byDate.get(date) ?? 0) + count);
     }
 
     const previousDate = this.mayoralSelectedTrendDay?.date;
@@ -1434,17 +1469,54 @@ export class ElectionAnalysisComponent implements OnInit {
     this.mayoralTrendDays = buildMayoralTrendDays(byDate, electionInPeriod ? [this.mayoralElectionDay] : []);
     const labels = this.mayoralTrendDays.map(day => day.date);
     this.mayoralElectionTrendIndex = labels.indexOf(this.mayoralElectionDay);
-    const previousIndex = previousDate ? labels.indexOf(previousDate) : -1;
     const latestObservedDate = [...byDate.keys()].sort().at(-1);
-    this.mayoralTrendIndex = previousIndex >= 0 ? previousIndex : Math.max(0, latestObservedDate ? labels.indexOf(latestObservedDate) : 0);
-
+    this.mayoralLatestTrendIndex = Math.max(0, latestObservedDate ? labels.indexOf(latestObservedDate) : 0);
+    const previousIndex = previousDate ? labels.indexOf(previousDate) : -1;
+    this.mayoralTrendIndex = previousIndex >= 0 ? previousIndex : this.mayoralLatestTrendIndex;
     this.mayoralDailyPeak = this.mayoralTrendDays.reduce<{ date: string; count: number } | null>((peak, day) =>
       day.count > 0 && (!peak || day.count > peak.count) ? day : peak, null);
 
+    this.mayoralCandidateSeries = this.currentView === 'city' ? series.map(({ label, color, counts }) => {
+      let running = 0;
+      const data = labels.map(date => running += counts.get(date) ?? 0);
+      return { label, color, data };
+    }) : [];
+
+    const cumulative: ChartData<'line'>['datasets'] = [{
+      label: this.mayoralTrendScope + '累計',
+      data: this.mayoralTrendDays.map(day => day.cumulative),
+      borderColor: '#5eead4',
+      backgroundColor: 'rgba(94, 234, 212, 0.10)',
+      fill: this.currentView !== 'city',
+      borderWidth: 3,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      tension: 0
+    }, ...this.mayoralCandidateSeries.map(({ label, color, data }) => ({
+      label, data, borderColor: color, backgroundColor: color, pointRadius: 0, borderWidth: 1.5, tension: 0
+    }))];
+
+    if (this.currentView === 'candidate' && series.length) {
+      const pointsByDate = new Map(series[0].points.map(point => [point.date, point]));
+      for (const [key, title, color] of [
+        ['positive', '正面留言累計', '#9eeaa3'],
+        ['negative', '負面留言累計', '#fda4a4']
+      ] as const) {
+        let previous = 0;
+        const data = labels.map(date => {
+          const point = pointsByDate.get(date);
+          previous = point?.[key] ?? point?.sentiment_counts?.[key] ?? previous;
+          return previous;
+        });
+        cumulative.push({ label: title, data, borderColor: color, backgroundColor: color, borderWidth: 1.5, pointRadius: 0, tension: 0 });
+      }
+    }
+
+    this.lineChartData = { labels, datasets: labels.length ? cumulative : [] };
     this.mayoralDailyData = {
       labels,
       datasets: labels.length ? [{
-        label: '新增留言',
+        label: this.mayoralTrendScope + '每日新增',
         data: this.mayoralTrendDays.map(day => day.count),
         borderRadius: 3,
         backgroundColor: labels.map(date => date === this.mayoralElectionDay ? MAYORAL_ELECTION_MARK_COLOR
@@ -1452,116 +1524,30 @@ export class ElectionAnalysisComponent implements OnInit {
         maxBarThickness: 28
       }] : []
     };
-
-    // 折線與長條共用日曆日期，缺少新留言的日子沿用前一天的累計。
-    const original = this.lineChartData;
-    const originalDateIndexes = new Map((original.labels ?? []).map((date, index) => [date, index]));
-    const datasets = original.datasets.map(dataset => {
-      let previous = 0;
-      const data = labels.map(date => {
-        const index = originalDateIndexes.get(date);
-        if (index !== undefined && typeof dataset.data[index] === 'number') previous = Number(dataset.data[index]);
-        return previous;
-      });
-      return { ...dataset, data };
-    });
-    if (this.currentView === 'candidate' && labels.length) {
-      datasets.unshift({
-        label: '累計留言',
-        data: this.mayoralTrendDays.map(day => day.cumulative),
-        borderColor: '#8ab7ff',
-        backgroundColor: '#8ab7ff',
-        pointRadius: 0,
-        pointHoverRadius: 4,
-        fill: false,
-        tension: 0.2
-      });
-    }
-    this.lineChartData = { labels, datasets: labels.length ? datasets : [] };
     this.updateChartOptionsForDataPoints(labels.length);
   }
 
-  // ==========================================
-  // 折線圖（依模式分流）
-  // ==========================================
   updateLineChart(): void {
-    if (this.isLocalElection) {
-      this.updateLineChartLocal();
-      this.updateMayoralDailyChart();
-      this.mayoralLineOptions = { ...this.lineChartOptions, animation: false };
-      this.mayoralLinkedLineOptions = {
-        ...this.mayoralLineOptions,
-        plugins: { ...this.mayoralLineOptions.plugins, tooltip: { enabled: false } }
-      };
-    } else {
+    if (!this.isLocalElection) {
       this.updateLineChartChairman();
-    }
-  }
-
-  // 【地方選舉版】
-  private updateLineChartLocal(): void {
-    const visibleCandidates = this.currentView === 'candidate' && this.selectedCandidate
-      ? [this.selectedCandidate]
-      : this.candidates.filter(candidate => candidate.visible);
-
-    if (visibleCandidates.length === 0) {
-      this.lineChartData = { labels: [], datasets: [] };
       return;
     }
 
-    if (this.selectedCandidateForTimeChart) {
-      const candidate = visibleCandidates.find(c => c.id === this.selectedCandidateForTimeChart);
-
-      // 強制使用後端 stats_points 作為唯一依據
-      if (candidate && candidate.time_series_stats && candidate.time_series_stats.stats_points) {
-
-        const statsPoints = candidate.time_series_stats.stats_points;
-        const labels = statsPoints.map((p: any) => p.date);
-
-        const positiveData = statsPoints.map((p: any) => p.sentiment_counts?.positive ?? p.positive ?? 0);
-        const negativeData = statsPoints.map((p: any) => p.sentiment_counts?.negative ?? p.negative ?? 0);
-
-        this.lineChartData = {
-          labels: labels,
-          datasets: [
-            {
-              label: '正面',
-              data: positiveData,
-              positiveData: positiveData,
-              negativeData: negativeData,
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              tension: 0.3,
-              fill: true,
-              pointBackgroundColor: '#10b981',
-              pointBorderColor: '#10b981',
-              pointRadius: 4,
-              pointHoverRadius: 6
-            } as any,
-            {
-              label: '負面',
-              data: negativeData,
-              positiveData: positiveData,
-              negativeData: negativeData,
-              borderColor: '#ef4444',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              tension: 0.3,
-              fill: true,
-              pointBackgroundColor: '#ef4444',
-              pointBorderColor: '#ef4444',
-              pointRadius: 4,
-              pointHoverRadius: 6
-            } as any
-          ]
-        };
-
-        this.updateChartOptionsForDataPoints(labels.length);
-      } else {
-        this.lineChartData = { labels: [], datasets: [] };
+    this.updateMayoralTrendCharts();
+    const options = this.lineChartOptions;
+    this.mayoralLineOptions = { ...options, animation: false };
+    this.mayoralLinkedLineOptions = {
+      ...options,
+      animation: false,
+      plugins: {
+        ...options.plugins,
+        tooltip: { enabled: false },
+        legend: {
+          ...options.plugins?.legend,
+          display: this.lineChartData.datasets.length > 1
+        }
       }
-    } else {
-      this.processCandidatesTimeSeriesData();
-    }
+    };
   }
 
   // 【黨主席版（學長）】
@@ -2115,70 +2101,40 @@ export class ElectionAnalysisComponent implements OnInit {
   // ==========================================
   private processCandidatesTimeSeriesData(): void {
     if (this.isLocalElection) {
-      this.processCandidatesTimeSeriesDataLocal();
+      this.updateMayoralTrendCharts();
     } else {
       this.processCandidatesTimeSeriesDataChairman();
     }
   }
 
-  // 以相同日期對齊累計留言，供縣市趨勢和候選人並排比較使用。
-  private buildMayoralCumulativeSeries(candidates: any[], colors?: readonly string[]) {
-    const series = candidates.map((candidate, index) => ({
-      candidate,
-      color: colors?.[index] ?? candidate.color,
-      points: (candidate.time_series_stats?.stats_points ?? []) as Array<{
-        date: string; total_count?: number; sentiment_counts?: Record<string, number>;
-      }>
-    })).filter(({ points }) => points.length > 0);
-    const dates = new Set<string>();
-    for (const { points } of series) {
-      for (const point of points) {
-        if (point.date) dates.add(point.date);
-      }
-    }
-    const labels = [...dates].sort();
-
-    // 各候選人發文日期可能不同。遇到沒有新留言的日期，延續上一個累計值。
-    const datasets = series.map(({ candidate, color, points }) => {
-      const byDate = new Map(points.map(point => [point.date, point]));
-      let total = 0;
-      const data = labels.map(date => {
-        const point = byDate.get(date);
-        if (point) {
-          const sentiment = point.sentiment_counts;
-          total = point.total_count ?? ((sentiment?.['positive'] ?? 0) + (sentiment?.['negative'] ?? 0) + (sentiment?.['neutral'] ?? 0));
-        }
-        return total;
-      });
+  private getMayoralTrendSources(candidates: any[], colors?: readonly string[]) {
+    return candidates.map((candidate, index) => {
+      const points = (candidate.time_series_stats?.stats_points ?? []) as MayoralTrendPoint[];
       return {
-        label: candidate.name,
-        data,
+        label: candidate.name as string,
+        color: colors?.[index] ?? candidate.color,
+        points,
+        counts: mayoralDailyCounts(points)
+      };
+    }).filter(series => series.counts.size > 0);
+  }
+
+  private buildMayoralCumulativeSeries(candidates: any[], colors?: readonly string[]) {
+    const series = this.getMayoralTrendSources(candidates, colors);
+    const labels = [...new Set(series.flatMap(({ counts }) => [...counts.keys()]))].sort();
+    const datasets = series.map(({ label, color, counts }) => {
+      let running = 0;
+      return {
+        label,
+        data: labels.map(date => running += counts.get(date) ?? 0),
         borderColor: color,
         backgroundColor: color + '20',
-        tension: 0.3,
-        pointRadius: 1,
+        tension: 0,
+        pointRadius: 0,
         pointHoverRadius: 5
       };
     });
-
     return { labels, datasets };
-  }
-
-  private processCandidatesTimeSeriesDataLocal(): void {
-    const { labels, datasets } = this.buildMayoralCumulativeSeries(this.candidates.filter(candidate => candidate.visible));
-    this.lineChartData = {
-      labels,
-      datasets: this.currentView === 'map' && datasets.length ? [{
-        label: '全台累計留言數',
-        data: labels.map((_, index) => datasets.reduce((total, dataset) => total + dataset.data[index], 0)),
-        borderColor: '#5eead4',
-        backgroundColor: 'rgba(94, 234, 212, 0.12)',
-        fill: true,
-        pointRadius: 1,
-        pointHoverRadius: 5
-      }] : datasets
-    };
-    this.updateChartOptionsForDataPoints(labels.length);
   }
 
   // 【黨主席版（學長）】recent_xxx_days_cumulative 結構
