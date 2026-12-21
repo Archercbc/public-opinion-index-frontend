@@ -134,9 +134,14 @@
   }
 }
 
+.header .nav-link.mayoral-election {
+  color: var(--poi-teal-soft);
+}
+
 @media (max-width: 768px) {
   .header {
     height: 60px;
+    backdrop-filter: none;
   }
 
   .header-container {
@@ -155,17 +160,26 @@
     right: 0;
     background: rgba(7, 19, 26, 0.96);
     border-top: 1px solid rgba(45, 212, 191, 0.12);
-    padding: 0.5rem;
-    justify-content: space-around;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    padding: 0.4rem;
     z-index: 1000;
     backdrop-filter: blur(12px);
 
     .nav-link {
+      box-sizing: border-box;
       flex-direction: column;
+      justify-content: center;
+      min-height: 44px;
       gap: 0.15rem;
       font-size: 0.68rem;
-      padding: 0.35rem 0.4rem;
+      padding: 0.35rem 0.15rem;
+      text-align: center;
       color: #94a3b8 !important;
+
+      span { font-size: 0.72rem; }
 
       &.active {
         color: var(--poi-teal-soft) !important;
@@ -174,6 +188,10 @@
 
       &.recall-analysis {
         color: var(--poi-coral-soft) !important;
+      }
+
+      &.mayoral-election {
+        color: var(--poi-teal-soft) !important;
       }
 
       i { font-size: 1rem; }

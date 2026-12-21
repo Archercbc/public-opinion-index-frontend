@@ -7,6 +7,7 @@ export interface NavItem {
     text: string;
   };
   isRecallAnalysis?: boolean; // 新增標識
+  isMayoralElection?: boolean;
 }
 
 export const navItems: NavItem[] = [
@@ -15,6 +16,12 @@ export const navItems: NavItem[] = [
     url: '/taiwan-map',
     icon: 'fas fa-map',
     isRecallAnalysis: true // 標識為罷免分析
+  },
+  {
+    name: '2026 縣市長選舉',
+    url: '/election-2026',
+    icon: 'fas fa-check-to-slot',
+    isMayoralElection: true
   },
   {
     name: '政策議題追蹤',
