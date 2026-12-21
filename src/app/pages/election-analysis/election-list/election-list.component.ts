@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { election_config_list, getElectionTypeText, getStatusClass, isPollBlackout } from '../election-config';
+import { election_config_list, getElectionTypeText, getStatusClass, MAYORAL_ELECTION_2026_ID } from '../election-config';
 import { IconModule } from '@coreui/icons-angular';
 
 @Component({
@@ -38,14 +38,11 @@ export class ElectionListComponent implements OnInit {
   loadElections(): void {
     this.isLoading = true;
     
-    // 直接使用前端配置數據，不需要串接後端
-    this.elections = election_config_list;
-    
-      // 固定包含政黨選舉和地方選舉（即使地方選舉還在開發中）
+    this.elections = election_config_list.filter(election => election.election_id !== MAYORAL_ELECTION_2026_ID);
+
     this.electionTypes = [
       { value: 'all', label: '全部選舉' },
-      { value: 'party_leadership', label: '政黨選舉' },
-      { value: 'local', label: '地方選舉' }
+      { value: 'party_leadership', label: '政黨選舉' }
     ];
     
     this.isLoading = false;
@@ -77,15 +74,6 @@ export class ElectionListComponent implements OnInit {
     // 狀態改變時重新過濾
   }
 
-  // 民調封關中的選舉不能點進去
-  isBlackout(election: any): boolean {
-    return isPollBlackout(election.election_id);
-  }
-
-  isBlocked(election: any): boolean {
-    return election.disabled || this.isBlackout(election);
-  }
-
   viewElectionDetails(electionId: string): void {
     this.router.navigate(['/election-analysis', electionId]);
   }
@@ -115,16 +103,6 @@ export class ElectionListComponent implements OnInit {
 
   getCandidateCount(election: any): number {
     return election.candidates?.length || 0;
-  }
-
-  // 地方選舉卡片用：統計有候選人的縣市數
-  getCountyCount(election: any): number {
-    const cities = new Set(
-      (election.candidates || [])
-        .map((c: any) => c.city)
-        .filter((city: string) => !!city)
-    );
-    return cities.size;
   }
 
   getDateRange(election: any): string {
