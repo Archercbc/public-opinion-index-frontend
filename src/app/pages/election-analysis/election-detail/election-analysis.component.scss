@@ -563,6 +563,8 @@
   --mayoral-border: rgba(185, 216, 223, 0.16);
   --mayoral-muted: #a9bbc3;
   --mayoral-gap: clamp(1.1rem, 2.8vw, 2rem);
+  --mayoral-nav-height: 52px;
+  --mayoral-section-offset: calc(var(--poi-header-h) + var(--mayoral-nav-height) + 1rem);
 
   box-sizing: border-box;
   max-width: none;
@@ -595,8 +597,8 @@
   .mayoral-hero {
     border-radius: clamp(20px, 3.4vw, 32px);
     border: 1px solid var(--mayoral-border);
-    padding: clamp(1.15rem, 2.25vw, 2.2rem);
-    margin-bottom: var(--mayoral-gap);
+    padding: clamp(1rem, 2.1vw, 2rem);
+    margin-bottom: 0.85rem;
     background:
       radial-gradient(ellipse at 98% 0, rgba(67, 175, 160, 0.23), transparent 59%),
       linear-gradient(120deg, #14282f, #102027 72%);
@@ -659,31 +661,89 @@
     p { margin: 0.25rem 0 0; color: var(--mayoral-muted); font-size: 0.88rem; }
   }
 
+  > .mayoral-section-nav {
+    position: sticky;
+    z-index: 5;
+    top: calc(var(--poi-header-h) + 0.35rem);
+    display: flex;
+    gap: 0.25rem;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 var(--mayoral-gap);
+    padding: 3px;
+    background: rgba(16, 32, 39, 0.94);
+    border: 1px solid var(--mayoral-border);
+    border-radius: 16px;
+    backdrop-filter: blur(16px);
+    box-shadow: 0 6px 20px rgba(3, 12, 17, 0.38);
+
+    button {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 44px;
+      padding: 0.35rem 0.85rem;
+      border: 0;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--ops-text);
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 640;
+      cursor: pointer;
+    }
+
+    i { color: var(--ops-teal); font-size: 0.85rem; }
+    button { -webkit-tap-highlight-color: transparent; }
+    button:hover, button:active, button:focus-visible { background: rgba(94, 234, 212, 0.13); }
+    button:focus-visible { outline-offset: -2px; }
+    .mayoral-section-compare { color: var(--ops-teal); background: rgba(94, 234, 212, 0.08); }
+  }
+
+  .mayoral-snapshot {
+    margin-bottom: var(--mayoral-gap);
+    background: linear-gradient(120deg, #163038, var(--mayoral-inset) 72%);
+    border: 1px solid var(--mayoral-border);
+    border-radius: 20px;
+  }
+
+  .mayoral-snapshot-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.3rem 0.8rem;
+    padding: 0.9rem clamp(0.8rem, 2.1vw, 1.55rem);
+    border-bottom: 1px solid var(--mayoral-border);
+
+    h2, p { margin: 0; }
+    h2 { font-size: 1rem; font-weight: 700; }
+    p { color: var(--mayoral-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+  }
+
   .mayoral-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--mayoral-gap);
-    margin: 0 0 var(--mayoral-gap);
+    margin: 0;
 
-    div {
-      border: 1px solid var(--mayoral-border);
-      border-radius: 20px;
-      background: var(--mayoral-surface);
-      padding: clamp(0.7rem, 2.25vw, 1.55rem);
-    }
-
-    dt { color: var(--mayoral-muted); font-size: clamp(0.71rem, 1.4vw, 0.94rem); }
+    div { padding: clamp(0.75rem, 1.7vw, 1.4rem) clamp(0.8rem, 2.1vw, 1.55rem); }
+    div + div { border-left: 1px solid var(--mayoral-border); }
+    dt { display: flex; align-items: center; gap: 0.4rem; color: var(--mayoral-muted); font-size: clamp(0.78rem, 1.4vw, 0.94rem); }
     dd {
       color: var(--ops-text);
-      margin: 0.45rem 0 0;
-      font-size: clamp(1rem, 3.25vw, 2.55rem);
+      margin: 0.3rem 0 0;
+      font-size: clamp(1.18rem, 3vw, 2.55rem);
       font-weight: 730;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.035em;
     }
-    small { color: var(--mayoral-muted); font-weight: 500; font-size: 0.52em; }
+    small { color: var(--mayoral-muted); font-weight: 500; font-size: 0.55em; }
   }
-  .mayoral-metrics--loading { opacity: 0.65; }
+
+  .mayoral-metric-dot { width: 0.5rem; height: 0.5rem; flex: none; border-radius: 50%; }
+  .mayoral-metric-dot--positive { background: var(--ops-teal); }
+  .mayoral-metric-dot--negative { background: #fda4a4; }
 
   .mayoral-overview, .mayoral-candidate-insights {
     display: grid;
@@ -723,6 +783,28 @@
   }
 
   .mayoral-directory { display: flex; flex-direction: column; }
+  .mayoral-search-count { font-variant-numeric: tabular-nums; }
+  .mayoral-search-clear {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    min-height: 44px;
+    margin-right: -0.45rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--mayoral-muted);
+    cursor: pointer;
+    &:hover { color: var(--ops-text); background: rgba(94, 234, 212, 0.12); }
+  }
+  .mayoral-search input::-webkit-search-cancel-button { appearance: none; }
+
+  :is(#mayoral-map-title, #mayoral-sentiment-heading, #mayoral-official-title,
+      #mayoral-preview-heading, #mayoral-roster-title, #mayoral-side-by-side-title,
+      #mayoral-trends-title, .mayoral-search input) {
+    scroll-margin-top: var(--mayoral-section-offset);
+  }
   .mayoral-search {
     display: flex;
     align-items: center;
@@ -1100,7 +1182,6 @@
     flex-wrap: wrap;
     gap: 0.65rem 1.1rem;
   }
-  #mayoral-official-title { scroll-margin-top: calc(var(--poi-header-h) + 1rem); }
   .mayoral-results-table {
     border-collapse: collapse;
     width: calc(100% - 2 * clamp(0.55rem, 2.1vw, 1.65rem));
@@ -1162,56 +1243,82 @@
   }
 
   .mayoral-linked-control {
-    padding: clamp(0.85rem, 1.8vw, 1.35rem);
+    padding: clamp(0.9rem, 1.8vw, 1.45rem);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 0.8rem clamp(1rem, 2.8vw, 2rem);
-  }
-
-  .mayoral-linked-header, .mayoral-linked-values {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.45rem 0.9rem;
-    margin: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.9rem clamp(1rem, 2.8vw, 2rem);
   }
 
   .mayoral-linked-header {
-    h3 { margin: 0; font-size: 1.08rem; }
-    p { margin: 0.25rem 0 0; color: var(--mayoral-muted); font-size: 0.84rem; }
-    time { color: var(--ops-teal); font-weight: 720; font-variant-numeric: tabular-nums; }
+    h3 { margin: 0; font-size: clamp(1.1rem, 2vw, 1.38rem); }
+    p { margin: 0.3rem 0 0; color: var(--mayoral-muted); font-size: 0.84rem; line-height: 1.5; }
   }
 
   .mayoral-linked-values {
-    justify-content: flex-end;
-    gap: 0.55rem clamp(1rem, 2.6vw, 2.2rem);
-    dt { color: var(--mayoral-muted); font-size: 0.82rem; }
-    dd { margin: 0.22rem 0 0; color: var(--ops-text); font-weight: 740; font-variant-numeric: tabular-nums; }
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+
+    div {
+      min-width: 0;
+      padding: clamp(0.65rem, 1.4vw, 1rem);
+      border-radius: 12px;
+      border: 1px solid var(--mayoral-border);
+      background: var(--mayoral-inset);
+    }
+
+    dt { color: var(--mayoral-muted); font-size: 0.8rem; font-weight: 550; }
+    dd {
+      margin: 0.3rem 0 0;
+      color: var(--ops-text);
+      font-size: clamp(1.04rem, 2vw, 1.55rem);
+      font-weight: 740;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+    time { color: var(--ops-teal); }
+    small { color: var(--mayoral-muted); font-size: 0.66em; font-weight: 550; }
+  }
+
+  .mayoral-linked-controls {
+    display: flex;
+    gap: 0.55rem;
+    align-items: center;
+    flex-wrap: wrap;
   }
 
   .mayoral-linked-picker {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: 44px minmax(0, 10.5rem) 44px;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.35rem;
 
     button {
       justify-content: center;
       height: 44px;
+      margin: 0;
       padding: 0;
-      border-radius: 11px;
+      border-radius: 10px;
+      font-size: 1.45rem;
+      line-height: 1;
       &:disabled { opacity: 0.45; cursor: default; }
     }
 
     input {
       width: 100%;
-      height: 44px;
-      accent-color: var(--ops-teal);
-      cursor: pointer;
-      touch-action: pan-y;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0.25rem 0.6rem;
+      color: var(--ops-text);
+      background: var(--mayoral-inset);
+      border: 1px solid var(--mayoral-border);
+      border-radius: 10px;
+      color-scheme: dark;
+      font: inherit;
+      font-size: 1rem;
     }
   }
 
@@ -1220,6 +1327,26 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem 0.6rem;
+  }
+
+  .mayoral-trend-breakdown {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--mayoral-border);
+    font-size: 0.88rem;
+
+    summary { padding: 0.8rem 0 0.1rem; cursor: pointer; color: var(--ops-teal); }
+    table { width: 100%; margin-top: 0.65rem; font-variant-numeric: tabular-nums; }
+    :is(th, td) { padding: 0.45rem 0.3rem; }
+    tbody tr + tr { border-top: 1px solid var(--mayoral-border); }
+    thead th { color: var(--mayoral-muted); }
+    :is(th, td):not(:first-child) { text-align: right; }
+    tbody th span {
+      display: inline-block;
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 50%;
+      margin-inline-end: 0.45rem;
+    }
   }
 
   .mayoral-date-marker {
@@ -1241,6 +1368,7 @@
     &[aria-pressed='true'] { border-color: var(--marker-color); }
   }
 
+  .mayoral-date-marker--latest { --marker-color: var(--ops-teal); }
   .mayoral-date-marker--vote { --marker-color: #fda4a4; }
   .mayoral-date-marker--peak { --marker-color: #fbbf67; }
 
@@ -1260,7 +1388,17 @@
 
   @media (max-width: 700px) {
     .mayoral-linked-control { grid-template-columns: minmax(0, 1fr); }
-    .mayoral-linked-values { justify-content: flex-start; }
+    .mayoral-linked-values {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      div:first-child {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.35rem 0.75rem;
+      }
+      div:first-child dd { margin: 0; }
+    }
   }
 
   @media (max-width: 830px) {
@@ -1314,6 +1452,19 @@
     .btn-back { justify-content: center; }
   }
 
+  .mayoral-map-stage .county-path--preview {
+    stroke: #c2fff3;
+    stroke-width: 2.5px;
+    filter: brightness(1.23);
+  }
+
+  @media (min-width: 1420px) and (min-height: 850px) {
+    .mayoral-map-preview--pinned {
+      position: sticky;
+      top: var(--mayoral-section-offset);
+    }
+  }
+
   .mayoral-county.mayoral-county--preview {
     background: rgba(94, 234, 212, 0.09);
     border-radius: 10px;
@@ -1343,8 +1494,11 @@
       border-radius: 14px;
       border: 1px solid var(--mayoral-border);
       background: rgba(9, 26, 32, 0.62);
-      padding: 0.75rem clamp(0.65rem, 1.35vw, 1rem);
+      padding: 0.65rem clamp(0.65rem, 1.35vw, 1rem);
     }
+
+    dt { color: var(--mayoral-muted); font-size: 0.78rem; font-weight: 600; }
+    dd { margin: 0; color: var(--ops-text); font-weight: 680; font-variant-numeric: tabular-nums; }
   }
 
   .mayoral-map-modes {
@@ -1371,7 +1525,6 @@
 
   .mayoral-chart-toolbar {
     scroll-margin-top: calc(var(--poi-header-h) + 1rem);
-    .mayoral-panel-title { scroll-margin-top: calc(var(--poi-header-h) + 1rem); }
   }
 
   @media (min-width: 1080px) {
@@ -1405,10 +1558,32 @@
 
   @media (max-width: 680px) {
     .mayoral-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .mayoral-metrics dd { font-size: clamp(1.06rem, 4vw, 1.5rem); }
+    --mayoral-nav-height: 58px;
+
+    > .mayoral-section-nav {
+      width: 100%;
+      gap: 0.15rem;
+
+      button {
+        flex: 1 1 0;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 50px;
+        padding-inline: 0.1rem;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+    }
+
+    .mayoral-metrics {
+      div { padding-block: 0.63rem; }
+      div:nth-child(3) { border-left: 0; }
+      div:nth-child(n + 3) { border-top: 1px solid var(--mayoral-border); }
+      dd { font-size: clamp(1.16rem, 5.5vw, 1.8rem); }
+    }
   }
 
-  .mayoral-preview-shortcut { display: none; }
   .mayoral-preview-header, .mayoral-roster-actions, .mayoral-compare-actions {
     display: flex;
     align-items: center;
@@ -1453,9 +1628,6 @@
   }
 
   .mayoral-preview-locked { color: var(--mayoral-muted); font-size: 0.8rem; }
-  #mayoral-preview-heading, #mayoral-roster-title, #mayoral-side-by-side-title {
-    scroll-margin-top: calc(var(--poi-header-h) + 1rem);
-  }
 
   .mayoral-roster-heading { display: flex; align-items: center; gap: 0.5rem; }
   .mayoral-roster-actions { margin-left: auto; }
@@ -1546,10 +1718,6 @@
     .mayoral-comparison-body { grid-template-columns: minmax(0, 1fr); }
   }
 
-  @media (max-width: 830px) {
-    .mayoral-breadcrumb .mayoral-preview-shortcut { display: inline-flex; }
-  }
-
   @media (max-width: 540px) {
     .mayoral-roster-actions { width: 100%; margin-left: 0; justify-content: space-between; }
     .mayoral-scroll-tip { display: block; }
@@ -1567,7 +1735,7 @@
     --mayoral-spring: cubic-bezier(0.22, 1.25, 0.36, 1);
     --mayoral-ease: cubic-bezier(0.2, 0.74, 0.24, 1);
 
-    .mayoral-breadcrumb button, .mayoral-periods button, .mayoral-county, .mayoral-islands button,
+    .mayoral-breadcrumb button, .mayoral-section-nav button, .mayoral-periods button, .mayoral-county, .mayoral-islands button,
     .mayoral-candidate-link, .mayoral-map-preview .btn-back, .mayoral-more-results,
     .mayoral-add-comparison, .mayoral-compare-actions .btn-back {
       transition: background-color 180ms var(--mayoral-ease), color 180ms var(--mayoral-ease), transform 220ms var(--mayoral-spring);

@@ -1,5 +1,7 @@
 <div class="election-analysis-container poi-page ops-dossier ops-compact" [class.mayoral-election-page]="isLocalElection"
-     [attr.data-mayoral-view]="isLocalElection ? currentView : null">
+     [attr.data-mayoral-view]="isLocalElection ? currentView : null"
+     [attr.lang]="isLocalElection ? 'zh-Hant-TW' : null"
+     [attr.translate]="isLocalElection ? 'no' : null" [class.notranslate]="isLocalElection">
   <div class="ops-fx" aria-hidden="true"></div>
 
   <div class="loading-container" *ngIf="isLoading && !isLocalElection">
@@ -16,9 +18,6 @@
       <button *ngIf="currentView === 'candidate'" type="button" (click)="backToCity()">
         {{ selectedCountyName }}選情
       </button>
-      <button *ngIf="!isLoading && election" type="button" (click)="openMayoralResults()">查看開票結果</button>
-      <button *ngIf="!isLoading && currentView === 'map'" class="mayoral-preview-shortcut" type="button" (click)="openMayoralPreview()">縣市快覽</button>
-      <button *ngIf="!isLoading && !mayoralDataUnavailable && election" type="button" (click)="openMayoralTrends()">聲量趨勢</button>
     </nav>
 
     <div class="mayoral-hero-content">
@@ -30,8 +29,8 @@
         <p class="mayoral-lead" *ngIf="currentView === 'candidate'">{{ selectedCountyName }} · {{ selectedCandidate?.party }}</p>
       </div>
       <dl class="mayoral-election-dates" *ngIf="currentView === 'map'">
-        <div><dt>投票日</dt><dd><time [attr.datetime]="mayoralElectionDay">{{ (mayoralElectionDay + 'T00:00:00+08:00') | date:'yyyy 年 M 月 d 日':'+0800' }}</time></dd></div>
-        <div><dt>宣誓就職</dt><dd><time [attr.datetime]="mayoralInaugurationDay">{{ (mayoralInaugurationDay + 'T00:00:00+08:00') | date:'yyyy 年 M 月 d 日':'+0800' }}</time></dd></div>
+        <div><dt>投票日</dt><dd><time [attr.datetime]="mayoralElectionDay">{{ (mayoralElectionDay + 'T00:00:00+08:00') | date:'yyyy/MM/dd':'+0800' }}</time></dd></div>
+        <div><dt>宣誓就職</dt><dd><time [attr.datetime]="mayoralInaugurationDay">{{ (mayoralInaugurationDay + 'T00:00:00+08:00') | date:'yyyy/MM/dd':'+0800' }}</time></dd></div>
       </dl>
       <span *ngIf="currentView === 'candidate' && selectedCandidate" class="mayoral-avatar mayoral-avatar--hero" aria-hidden="true">
         {{ selectedCandidate.name.slice(0, 1) }}
@@ -92,18 +91,58 @@
       </div>
     </div>
 
-    <dl *ngIf="isLocalElection && currentView !== 'candidate'" class="mayoral-metrics" [class.mayoral-metrics--loading]="isLoadingTimeData">
-      <div><dt>社群追蹤候選人</dt><dd>{{ candidates.length | number }}<small> 人</small></dd></div>
-      <div><dt>追蹤候選人留言總數</dt><dd>{{ mayoralDataUnavailable ? '—' : (mayoralSentiment.total | number) }}</dd></div>
-      <div><dt>正面情緒留言</dt><dd>{{ mayoralDataUnavailable ? '—' : (mayoralSentiment.positive | number) }}</dd></div>
-      <div><dt>負面情緒留言</dt><dd>{{ mayoralDataUnavailable ? '—' : (mayoralSentiment.negative | number) }}</dd></div>
-    </dl>
+    <nav *ngIf="isLocalElection" class="mayoral-section-nav" aria-label="2026 選舉頁章節">
+      <ng-container *ngIf="currentView === 'map'">
+        <button type="button" aria-controls="mayoral-map-title" (click)="openMayoralMap()">
+          <i class="fas fa-map" aria-hidden="true"></i><span>地圖</span>
+        </button>
+        <button type="button" aria-controls="mayoral-directory-title" (click)="openMayoralDirectory()">
+          <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>找縣市</span>
+        </button>
+        <button type="button" aria-controls="mayoral-preview-heading" (click)="openMayoralPreview()">
+          <i class="fas fa-thumbtack" aria-hidden="true"></i><span>快覽</span>
+        </button>
+      </ng-container>
+      <ng-container *ngIf="currentView === 'city'">
+        <button type="button" aria-controls="mayoral-roster-title" (click)="openMayoralRoster()">
+          <i class="fas fa-users" aria-hidden="true"></i><span>候選人</span>
+        </button>
+        <button *ngIf="mayoralComparisonIds.length >= 2" type="button" class="mayoral-section-compare"
+                aria-controls="mayoral-side-by-side-title" (click)="openMayoralComparison()">
+          <i class="fas fa-table-columns" aria-hidden="true"></i><span>比較 {{ mayoralComparisonIds.length }} 位</span>
+        </button>
+      </ng-container>
+      <button *ngIf="currentView === 'candidate' && !mayoralDataUnavailable" type="button"
+              aria-controls="mayoral-sentiment-heading" (click)="openMayoralSentiment()">
+        <i class="fas fa-comment" aria-hidden="true"></i><span>留言情緒</span>
+      </button>
+      <button type="button" aria-controls="mayoral-trends-title" (click)="openMayoralTrends()">
+        <i class="fas fa-chart-line" aria-hidden="true"></i><span>聲量趨勢</span>
+      </button>
+      <button type="button" aria-controls="mayoral-official-title" (click)="openMayoralResults()">
+        <i class="fas fa-square-poll-vertical" aria-hidden="true"></i><span>開票結果</span>
+      </button>
+    </nav>
+
+    <section *ngIf="isLocalElection && currentView !== 'candidate'" class="mayoral-snapshot"
+             aria-labelledby="mayoral-snapshot-title" [attr.aria-busy]="isLoadingTimeData">
+      <div class="mayoral-snapshot-heading">
+        <h2 id="mayoral-snapshot-title">網路聲量概況</h2>
+        <p>{{ isLoadingTimeData ? '正在更新統計…' : '統計期間 ' + startDate + ' 至 ' + endDate }}</p>
+      </div>
+      <dl class="mayoral-metrics" *ngIf="mayoralSentiment as sentiment">
+        <div><dt>追蹤候選人</dt><dd>{{ candidates.length | number }}<small> 人</small></dd></div>
+        <div><dt>留言總數</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (sentiment.total | number) }}</dd></div>
+        <div><dt><span class="mayoral-metric-dot mayoral-metric-dot--positive" aria-hidden="true"></span>正面留言</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (sentiment.positive | number) }}</dd></div>
+        <div><dt><span class="mayoral-metric-dot mayoral-metric-dot--negative" aria-hidden="true"></span>負面留言</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (sentiment.negative | number) }}</dd></div>
+      </dl>
+    </section>
 
     <div *ngIf="isLocalElection && currentView === 'map'" class="mayoral-overview">
       <section class="mayoral-map" aria-labelledby="mayoral-map-title">
         <div class="mayoral-map-heading">
           <div>
-            <h2 id="mayoral-map-title">全台選情地圖</h2>
+            <h2 #mayoralMapHeading id="mayoral-map-title" tabindex="-1">全台選情地圖</h2>
             <p>點選地圖或縣市名稱，即可查看候選人與開票結果。</p>
           </div>
           <div class="mayoral-periods mayoral-map-modes" role="group" aria-label="地圖資料圖層">
@@ -118,6 +157,7 @@
             <path *ngFor="let location of mayoralMainland"
                   [attr.d]="location.path" [attr.fill]="getMayoralMapColor(location.id)"
                   class="county-path" tabindex="0" role="button"
+                  [class.county-path--preview]="mayoralPreviewCounty === location.id"
                   [attr.aria-label]="getCountyLabel(location.id, location.name)"
                   (mouseenter)="onCountyMouseEnter(location, $event)" (focus)="previewMayoralCounty(location.id)"
                   (mousemove)="onCountyMouseMove($event)" (mouseleave)="onCountyMouseLeave()"
@@ -161,12 +201,16 @@
       <aside class="hud-panel mayoral-directory" aria-labelledby="mayoral-directory-title">
         <div class="mayoral-panel-heading">
           <h2 id="mayoral-directory-title">各縣市選區</h2>
-          <label class="mayoral-search">
+          <form class="mayoral-search" role="search" aria-label="搜尋選區" (ngSubmit)="openOnlyMayoralCounty()">
             <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-            <input type="search" [(ngModel)]="countySearch" placeholder="搜尋縣市" aria-label="搜尋縣市">
-          </label>
+            <input #mayoralCountySearch name="county" type="search" [(ngModel)]="countySearch" placeholder="搜尋縣市"
+                   aria-label="搜尋縣市" aria-controls="mayoral-county-list">
+            <button *ngIf="countySearch" type="button" class="mayoral-search-clear" aria-label="清除搜尋"
+                    (click)="countySearch = ''; openMayoralDirectory()"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          </form>
+          <p *ngIf="countySearch.trim()" class="mayoral-search-count" role="status">{{ filteredCounties.length }} 個符合的縣市</p>
         </div>
-        <ul class="mayoral-counties">
+        <ul id="mayoral-county-list" class="mayoral-counties">
           <li *ngFor="let item of filteredCounties">
             <button type="button" class="mayoral-county" (click)="enterCityBattle(item.id, item.name)"
                     [class.mayoral-county--preview]="mayoralPreviewCounty === item.id"
@@ -202,9 +246,9 @@
             <span class="mayoral-preview-count">{{ preview.count }} 位追蹤候選人</span>
           </div>
           <dl>
-            <div><dt>追蹤候選人留言</dt><dd>{{ mayoralDataUnavailable ? '—' : (preview.total | number) }}</dd></div>
-            <div><dt>正面情緒留言</dt><dd>{{ mayoralDataUnavailable ? '—' : (preview.positive | number) }}</dd></div>
-            <div><dt>負面情緒留言</dt><dd>{{ mayoralDataUnavailable ? '—' : (preview.negative | number) }}</dd></div>
+            <div><dt>追蹤候選人留言</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (preview.total | number) }}</dd></div>
+            <div><dt>正面情緒留言</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (preview.positive | number) }}</dd></div>
+            <div><dt>負面情緒留言</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable ? '—' : (preview.negative | number) }}</dd></div>
           </dl>
           <p *ngIf="preview.winner as winner" class="mayoral-preview-winner"><span>正式當選</span><strong>{{ winner.name }} · {{ winner.pct | number:'1.2-2' }}%</strong></p>
           <button type="button" class="btn-back" (click)="enterCityBattle(mayoralPreviewCounty)">
@@ -402,7 +446,7 @@
          class="mayoral-candidate-insights">
       <section class="hud-panel" aria-labelledby="mayoral-sentiment-heading">
         <div class="mayoral-panel-heading">
-          <h2 id="mayoral-sentiment-heading">留言情緒</h2>
+          <h2 #mayoralSentimentHeading id="mayoral-sentiment-heading" tabindex="-1">留言情緒</h2>
           <p>比較正面與負面留言的數量。</p>
         </div>
         <dl class="mayoral-sentiment">
@@ -438,7 +482,7 @@
     <!-- ==================== 原版的最底層時間工具列與連動圖表（無條件顯示，第一/二/三層都會出現，符合原始設計） ==================== -->
     <div *ngIf="isLocalElection" class="ops-toolbar hud-panel mayoral-chart-toolbar" [attr.aria-busy]="isLoadingTimeData">
       <div>
-        <h2 #mayoralTrendsTitle tabindex="-1" class="mayoral-panel-title">聲量趨勢</h2>
+        <h2 #mayoralTrendsTitle id="mayoral-trends-title" tabindex="-1" class="mayoral-panel-title">聲量趨勢</h2>
         <p class="mayoral-period" role="status">{{ isLoadingTimeData ? '正在更新圖表…' : startDate + ' 至 ' + endDate }}</p>
       </div>
       <div class="mayoral-periods" role="group" aria-label="分析期間">
@@ -467,31 +511,33 @@
     <section *ngIf="isLocalElection && !isLoadingTimeData && !mayoralDataUnavailable && mayoralSelectedTrendDay as day"
              class="hud-panel mayoral-linked-control" aria-labelledby="mayoral-linked-control-title">
       <div class="mayoral-linked-header">
-        <div>
-          <h3 id="mayoral-linked-control-title">同日聲量</h3>
-          <p id="mayoral-linked-help">滑過圖表或點選日期，兩張圖會同步。</p>
+        <h3 id="mayoral-linked-control-title">{{ mayoralTrendScope }}・同日聲量</h3>
+        <p id="mayoral-linked-help">選日期，或在圖上移動與輕點。兩張圖會對齊同一天。</p>
+      </div>
+      <div class="mayoral-linked-controls">
+        <div class="mayoral-linked-picker" role="group" aria-label="選擇聲量日期">
+          <button type="button" class="btn-back" aria-label="前一天" [disabled]="mayoralTrendIndex === 0"
+                  (click)="selectMayoralTrendIndex(mayoralTrendIndex - 1)">
+            <span aria-hidden="true">‹</span>
+          </button>
+          <input type="date" [min]="mayoralTrendDays[0].date" [max]="mayoralTrendDays[mayoralTrendDays.length - 1].date"
+                 [value]="day.date" aria-label="指定聲量日期" aria-describedby="mayoral-linked-help"
+                 (change)="changeMayoralTrendDate($any($event.target))">
+          <button type="button" class="btn-back" aria-label="後一天"
+                  [disabled]="mayoralTrendIndex === mayoralTrendDays.length - 1"
+                  (click)="selectMayoralTrendIndex(mayoralTrendIndex + 1)">
+            <span aria-hidden="true">›</span>
+          </button>
         </div>
-        <time [attr.datetime]="day.date">{{ day.date }}</time>
+        <button type="button" class="mayoral-date-marker mayoral-date-marker--latest"
+                [attr.aria-pressed]="mayoralTrendIndex === mayoralLatestTrendIndex"
+                (click)="selectMayoralTrendIndex(mayoralLatestTrendIndex)">最新資料</button>
       </div>
       <dl class="mayoral-linked-values">
-        <div><dt>截至當日累計</dt><dd data-mayoral-value="cumulative">{{ day.cumulative | number }} 則</dd></div>
-        <div><dt>當日新增</dt><dd data-mayoral-value="daily">{{ day.count | number }} 則</dd></div>
+        <div><dt>選取日期</dt><dd><time [attr.datetime]="day.date">{{ day.date }}</time></dd></div>
+        <div><dt>期間內截至當日的累計留言</dt><dd data-mayoral-value="cumulative">{{ day.cumulative | number }} <small>則</small></dd></div>
+        <div><dt>當日新增留言</dt><dd data-mayoral-value="daily">{{ day.count | number }} <small>則</small></dd></div>
       </dl>
-      <div class="mayoral-linked-picker">
-        <button type="button" class="btn-back" aria-label="前一天" [disabled]="mayoralTrendIndex === 0"
-                (click)="selectMayoralTrendIndex(mayoralTrendIndex - 1)">
-          <i class="fas fa-chevron-left" aria-hidden="true"></i>
-        </button>
-        <input type="range" min="0" [max]="mayoralTrendDays.length - 1" [value]="mayoralTrendIndex"
-               aria-label="選取兩張圖表的日期" aria-describedby="mayoral-linked-help"
-               [attr.aria-valuetext]="day.date + '，累計 ' + (day.cumulative | number) + ' 則，新增 ' + (day.count | number) + ' 則'"
-               (input)="selectMayoralTrendIndex($any($event.target).valueAsNumber)">
-        <button type="button" class="btn-back" aria-label="後一天"
-                [disabled]="mayoralTrendIndex === mayoralTrendDays.length - 1"
-                (click)="selectMayoralTrendIndex(mayoralTrendIndex + 1)">
-          <i class="fas fa-chevron-right" aria-hidden="true"></i>
-        </button>
-      </div>
       <div class="mayoral-linked-markers" aria-label="趨勢圖標記">
         <button *ngIf="mayoralElectionTrendIndex >= 0" type="button" class="mayoral-date-marker mayoral-date-marker--vote"
                 [attr.aria-pressed]="day.date === mayoralElectionDay" (click)="selectMayoralTrendIndex(mayoralElectionTrendIndex)">
@@ -502,6 +548,19 @@
           <span aria-hidden="true"></span>單日高峰 · {{ peak.date }} · {{ peak.count | number }} 則
         </button>
       </div>
+      <details class="mayoral-trend-breakdown" *ngIf="mayoralTrendBreakdown as rows" [hidden]="!rows.length">
+        <summary>{{ mayoralTrendScope }}各候選人留言明細</summary>
+        <table>
+          <caption class="mayoral-visually-hidden">{{ day.date }}各候選人的累計與新增留言</caption>
+          <thead><tr><th scope="col">候選人</th><th scope="col">累計留言</th><th scope="col">當日新增</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let row of rows">
+              <th scope="row"><span [style.background]="row.color" aria-hidden="true"></span>{{ row.label }}</th>
+              <td>{{ row.cumulative | number }}</td><td>{{ row.count | number }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </details>
     </section>
 
     <div class="charts-board" *ngIf="!isLocalElection || !mayoralDataUnavailable">
@@ -514,7 +573,7 @@
         <div class="panel-head panel-head--sm panel-head--wrap">
           <div class="head-left">
             <i class="cil-chart-line" aria-hidden="true"></i>
-            <span>{{ selectedCandidateForTimeChart ? '累計留言與正負面趨勢' : (isLocalElection ? '累計留言趨勢' : '累計評論總網友數') }}</span>
+            <span>{{ isLocalElection ? mayoralTrendScope + '・累計留言趨勢' : (selectedCandidateForTimeChart ? '累計留言與正負面趨勢' : '累計評論總網友數') }}</span>
             <span class="panel-code">TREND</span>
           </div>
           <span *ngIf="isLocalElection && !isLoadingTimeData && mayoralSelectedTrendDay as day" class="mayoral-linked-chart-value" data-mayoral-readout="line">
@@ -551,7 +610,7 @@
       <section *ngIf="isLocalElection" class="hud-panel chart-panel mayoral-daily" aria-labelledby="mayoral-daily-title">
         <div class="mayoral-section-header">
           <div>
-            <h3 id="mayoral-daily-title">每日新增留言</h3>
+            <h3 id="mayoral-daily-title">{{ mayoralTrendScope }}・每日新增留言</h3>
             <p>依留言日期統計每天的討論量。</p>
           </div>
           <span *ngIf="!isLoadingTimeData && mayoralSelectedTrendDay as day" class="mayoral-linked-chart-value" data-mayoral-readout="daily">
