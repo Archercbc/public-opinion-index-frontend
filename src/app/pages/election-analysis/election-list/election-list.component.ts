@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { election_config_list, getElectionTypeText, getStatusClass, isPollBlackout } from '../election-config';
+import { election_config_list, getElectionTypeText, getStatusClass } from '../election-config';
 import { IconModule } from '@coreui/icons-angular';
 
 @Component({
@@ -37,17 +37,17 @@ export class ElectionListComponent implements OnInit {
 
   loadElections(): void {
     this.isLoading = true;
-    
+
     // 直接使用前端配置數據，不需要串接後端
     this.elections = election_config_list;
-    
-      // 固定包含政黨選舉和地方選舉（即使地方選舉還在開發中）
+
+    // 固定包含政黨選舉和地方選舉（即使地方選舉還在開發中）
     this.electionTypes = [
       { value: 'all', label: '全部選舉' },
       { value: 'party_leadership', label: '政黨選舉' },
       { value: 'local', label: '地方選舉' }
     ];
-    
+
     this.isLoading = false;
   }
 
@@ -79,7 +79,10 @@ export class ElectionListComponent implements OnInit {
 
   // 民調封關中的選舉不能點進去
   isBlackout(election: any): boolean {
-    return isPollBlackout(election.election_id);
+    if (!election) {
+      return false;
+    }
+    return false;
   }
 
   isBlocked(election: any): boolean {
@@ -89,7 +92,6 @@ export class ElectionListComponent implements OnInit {
   viewElectionDetails(electionId: string): void {
     this.router.navigate(['/election-analysis', electionId]);
   }
-
 
   getStatusText(status: string): string {
     switch (status) {
