@@ -1,0 +1,76 @@
+import type { ChartType, Plugin } from 'chart.js';
+
+export interface MayoralTrendDay {
+  date: string;
+  count: number;
+  cumulative: number;
+}
+
+export const MAYORAL_ELECTION_MARK_COLOR = '#fda4a4';
+export const MAYORAL_PEAK_MARK_COLOR = '#fbbf67';
+
+const dayInMilliseconds = 86_400_000;
+
+export function buildMayoralTrendDays(counts: ReadonlyMap<string, number>, markers: readonly string[]): MayoralTrendDay[] {
+  if (!counts.size) return [];
+
+  const boundaries = [...counts.keys(), ...markers].sort();
+  const first = Date.parse(boundaries[0]);
+  const last = Date.parse(boundaries[boundaries.length - 1]);
+  const days: MayoralTrendDay[] = [];
+  let cumulative = 0;
+
+  for (let time = first; time <= last; time += dayInMilliseconds) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    const count = counts.get(date) ?? 0;
+    cumulative += count;
+    days.push({ date, count, cumulative });
+  }
+
+  return days;
+}
+
+export function createMayoralTrendMarkers<T extends ChartType>(
+  getDates: () => { electionDay: string; peak: string | undefined; selected: string | undefined }
+): Plugin<T> {
+  return {
+    id: 'mayoral-trend-markers',
+    afterDatasetsDraw(chart) {
+      const labels = chart.data.labels ?? [];
+      const scale = chart.scales['x'];
+      const area = chart.chartArea;
+      if (!labels.length || !scale || !area) return;
+
+      const { electionDay, peak, selected } = getDates();
+      const { ctx } = chart;
+      const draw = (date: string | undefined, color: string, dash: number[], offset = 0) => {
+        if (!date) return;
+        const index = labels.indexOf(date);
+        if (index < 0) return;
+        const actualX = scale.getPixelForValue(index);
+        const x = Math.min(area.right, Math.max(area.left, actualX + offset));
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = dash.length ? 1.5 : 1;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.bottom);
+        ctx.stroke();
+
+        if (dash.length) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, area.top + 4, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+
+      ctx.save();
+      draw(selected, 'rgba(242, 250, 248, .82)', []);
+      draw(electionDay, MAYORAL_ELECTION_MARK_COLOR, [5, 4], electionDay === peak ? -3 : 0);
+      draw(peak, MAYORAL_PEAK_MARK_COLOR, [2, 4], electionDay === peak ? 3 : 0);
+      ctx.restore();
+    }
+  };
+}
