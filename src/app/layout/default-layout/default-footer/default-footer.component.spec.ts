@@ -1,7 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
 
 import { DefaultFooterComponent } from './default-footer.component';
 
@@ -11,8 +8,7 @@ describe('DefaultFooterComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DefaultFooterComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
+      imports: [DefaultFooterComponent]
     })
     .compileComponents();
 

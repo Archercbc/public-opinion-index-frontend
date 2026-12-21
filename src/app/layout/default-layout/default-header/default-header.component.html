@@ -15,7 +15,9 @@
          [routerLink]="item.url"
          routerLinkActive="active"
          [routerLinkActiveOptions]="{exact: item.url === '/'}"
-         [ngClass]="{'nav-link': true, 'recall-analysis': item.isRecallAnalysis}"
+         ariaCurrentWhenActive="page"
+         [class.recall-analysis]="item.isRecallAnalysis"
+         [class.mayoral-election]="item.isMayoralElection"
          class="nav-link">
         <i [class]="item.icon"></i>
         <span>{{ item.name }}</span>
