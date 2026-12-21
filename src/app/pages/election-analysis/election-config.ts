@@ -20,6 +20,8 @@ export const ELECTION_TYPES = {
   referendum: '公投'
 };
 
+export const MAYORAL_ELECTION_2026_ID = 'local-2026';
+
 // 選舉事件配置列表
 export const election_config_list = [
   {
@@ -79,7 +81,7 @@ export const election_config_list = [
     ]
   },
    {
-    "election_id": "local-2026",
+    "election_id": MAYORAL_ELECTION_2026_ID,
     "title": "2026 縣市長選舉",
     "subtitle": "2026 Local Elections Analysis",
     "type": "local",
@@ -175,17 +177,6 @@ export function getStatusClass(status?: string): string {
 // 獲取選舉類型文字
 export function getElectionTypeText(type: string): string {
   return ELECTION_TYPES[type as keyof typeof ELECTION_TYPES] || '未知類型';
-}
-
-// 2026 縣市長選舉民調封關：投票日前十日起，至投票結束（台灣時間）
-export const POLL_BLACKOUT = {
-  electionId: 'local-2026',
-  start: new Date('2026-11-18T00:00:00+08:00'),
-  end: new Date('2026-11-29T00:00:00+08:00')
-};
-
-export function isPollBlackout(id: string, now: Date = new Date()): boolean {
-  return id === POLL_BLACKOUT.electionId && now >= POLL_BLACKOUT.start && now < POLL_BLACKOUT.end;
 }
 
 // 根據ID獲取選舉配置
