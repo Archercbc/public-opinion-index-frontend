@@ -37,17 +37,17 @@ export class ElectionListComponent implements OnInit {
 
   loadElections(): void {
     this.isLoading = true;
-    
+
     // 直接使用前端配置數據，不需要串接後端
     this.elections = election_config_list;
-    
-      // 固定包含政黨選舉和地方選舉（即使地方選舉還在開發中）
+
+    // 固定包含政黨選舉和地方選舉（即使地方選舉還在開發中）
     this.electionTypes = [
       { value: 'all', label: '全部選舉' },
       { value: 'party_leadership', label: '政黨選舉' },
       { value: 'local', label: '地方選舉' }
     ];
-    
+
     this.isLoading = false;
   }
 
@@ -89,7 +89,6 @@ export class ElectionListComponent implements OnInit {
   viewElectionDetails(electionId: string): void {
     this.router.navigate(['/election-analysis', electionId]);
   }
-
 
   getStatusText(status: string): string {
     switch (status) {
