@@ -2,14 +2,28 @@ import { Component, OnInit, ViewChild, HostListener, ElementRef } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClientModule } from '@angular/common/http';
-import { NgChartsModule } from 'ng2-charts';
+import { BaseChartDirective, NgChartsModule } from 'ng2-charts';
 import { Chart, ChartData, ChartOptions } from 'chart.js';
 import { IconModule } from '@coreui/icons-angular';
 import { ChartjsComponent } from '@coreui/angular-chartjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ElectionService } from '../../../services/election.service';
-import { election_config_list, getElectionById, isPollBlackout } from '../election-config';
+import { election_config_list, getElectionById } from '../election-config';
 import taiwan from '@svg-maps/taiwan';
+import {
+  MAYORAL_ELECTION_DAY, MAYORAL_ELECTION_NAME, MAYORAL_INAUGURATION_DAY,
+  getMayoralCountyTicketPage, MAYORAL_OFFICIAL_TICKET_PAGES, MAYORAL_RESULTS, MayoralVoteResult
+} from './mayoral-2026-results';
+import {
+  buildMayoralTrendDays, createMayoralTrendMarkers, MAYORAL_ELECTION_MARK_COLOR,
+  MAYORAL_PEAK_MARK_COLOR, MayoralTrendDay
+} from './mayoral-trend-sync';
+
+interface DailyMayoralPoint {
+  date: string;
+  daily_comments?: number;
+  total_count?: number;
+}
 
 // 自定義數據集類型
 interface CustomChartDataset {
@@ -54,8 +68,16 @@ interface CustomChartDataset {
 })
 export class ElectionAnalysisComponent implements OnInit {
   @ViewChild('mapContainer') mapContainer!: ElementRef;
+  @ViewChild('mayoralTitle') mayoralTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralResultsTitle') mayoralResultsTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralTrendsTitle') mayoralTrendsTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralPreviewTitle') mayoralPreviewTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralRosterTitle') mayoralRosterTitle?: ElementRef<HTMLHeadingElement>;
+  @ViewChild('mayoralComparisonTitle') mayoralComparisonTitle?: ElementRef<HTMLHeadingElement>;
   @ViewChild('lineChart') lineChartComponent!: ChartjsComponent;
   @ViewChild('barChart') barChartComponent!: ChartjsComponent;
+  @ViewChild('mayoralLinkedLine', { read: BaseChartDirective }) private mayoralLinkedLine?: BaseChartDirective<'line'>;
+  @ViewChild('mayoralLinkedBars', { read: BaseChartDirective }) private mayoralLinkedBars?: BaseChartDirective<'bar'>;
 
   @HostListener('window:resize')
   onResize() {
@@ -70,6 +92,10 @@ export class ElectionAnalysisComponent implements OnInit {
   // ==========================================
   // 🟢 模式判斷：地方/縣市長選舉 vs 其他（黨主席等）
   // ==========================================
+  get hasDedicatedEntry(): boolean {
+    return Boolean(this.route.snapshot.data['electionId']);
+  }
+
   get isLocalElection(): boolean {
     return this.electionId ? (this.electionId.includes('local') || this.electionId.includes('2026')) : false;
   }
@@ -81,9 +107,271 @@ export class ElectionAnalysisComponent implements OnInit {
   currentView: 'map' | 'city' | 'candidate' = 'map';
   selectedCounty: string | null = null;
   selectedCountyName: string = '';
-  selectedCandidate: any = null; // 第三層選中的候選人
+  selectedCandidate: any = null;
+  readonly mayoralElectionDay = MAYORAL_ELECTION_DAY;
+  readonly mayoralInaugurationDay = MAYORAL_INAUGURATION_DAY;
+  readonly mayoralElectionName = MAYORAL_ELECTION_NAME;
+  readonly mayoralIslands = [
+    { id: 'penghu-county', viewBox: '270 750 145 190' },
+    { id: 'kinmen-county', viewBox: '-15 390 380 215' },
+    { id: 'lienchiang-county', viewBox: '430 -10 195 155' }
+  ].map(island => ({ ...island, path: taiwan.locations.find(location => location.id === island.id)?.path }));
+  readonly mayoralMainland = taiwan.locations.filter(location => !this.mayoralIslands.some(island => island.id === location.id));
+  readonly mayoralMapLegend = [
+    { party: '中國國民黨', label: '國民黨' },
+    { party: '民主進步黨', label: '民進黨' },
+    { party: '台灣民眾黨', label: '民眾黨' },
+    { party: '', label: '無黨籍／其他' }
+  ];
+  mayoralMapLayer: 'discussion' | 'results' = 'discussion';
+  mayoralPreviewCounty = 'taipei-city';
+  mayoralResultsExpanded = false;
+  mayoralDailyData: ChartData<'bar'> = { labels: [], datasets: [] };
+  mayoralDailyPeak: { date: string; count: number } | null = null;
+  mayoralLineOptions: ChartOptions<'line'> = {};
+  mayoralBarOptions: ChartOptions<'bar'> = {};
+  mayoralCandidateBarOptions: ChartOptions<'bar'> = {};
+  mayoralTrendDays: MayoralTrendDay[] = [];
+  mayoralTrendIndex = 0;
+  mayoralElectionTrendIndex = -1;
+  mayoralLinkedLineOptions: ChartOptions<'line'> = {};
 
-  viewBox: string = "-30 0 850 800";
+  private readonly getMayoralMarkerDates = () => ({
+    electionDay: this.mayoralElectionDay,
+    peak: this.mayoralDailyPeak?.date,
+    selected: this.mayoralSelectedTrendDay?.date
+  });
+
+  readonly mayoralLineMarkers = [createMayoralTrendMarkers<'line'>(this.getMayoralMarkerDates)];
+  readonly mayoralDailyMarkers = [createMayoralTrendMarkers<'bar'>(this.getMayoralMarkerDates)];
+
+  get mayoralSelectedTrendDay(): MayoralTrendDay | undefined {
+    return this.mayoralTrendDays[this.mayoralTrendIndex];
+  }
+
+  selectMayoralTrendDate(date: string): void {
+    this.selectMayoralTrendIndex(this.mayoralTrendDays.findIndex(day => day.date === date));
+  }
+
+  selectMayoralTrendIndex(index: number): void {
+    if (!Number.isInteger(index) || index < 0 || index >= this.mayoralTrendDays.length || index === this.mayoralTrendIndex) return;
+    this.mayoralTrendIndex = index;
+    this.mayoralLinkedLine?.chart?.draw();
+    this.mayoralLinkedBars?.chart?.draw();
+  }
+
+  selectMayoralDayFromPointer(event: PointerEvent, plot: 'line' | 'daily'): void {
+    if (!event.isPrimary || (event.pointerType === 'touch' && event.type === 'pointermove' && !event.buttons)) return;
+    const chart = plot === 'line' ? this.mayoralLinkedLine?.chart : this.mayoralLinkedBars?.chart;
+    if (!chart) return;
+
+    const area = chart.canvas.getBoundingClientRect();
+    const x = (event.clientX - area.left) * chart.width / area.width;
+    const y = (event.clientY - area.top) * chart.height / area.height;
+    if (!chart.isPointInArea({ x, y })) return;
+
+    const index = chart.scales['x']?.getValueForPixel(x);
+    if (index !== undefined) this.selectMayoralTrendIndex(index);
+  }
+
+  readonly mayoralDailyOptions: ChartOptions<'bar'> = {
+    animation: false,
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    scales: {
+      x: { ticks: { color: '#a9bbc3', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 }, grid: { display: false } },
+      y: { beginAtZero: true, ticks: { color: '#a9bbc3', precision: 0 }, grid: { color: 'rgba(169, 187, 195, 0.15)' } }
+    }
+  };
+
+  mayoralPreviewPinned = false;
+  private mayoralComparisonCounty: string | null = null;
+  mayoralComparisonIds: string[] = [];
+  readonly mayoralComparisonLimit = 3;
+  readonly mayoralComparisonColors = ['#5eead4', '#88b3ff', '#fda4a4'];
+  readonly mayoralComparisonPlatforms = [
+    { id: 'fb', label: 'Facebook' }, { id: 'threads', label: 'Threads' },
+    { id: 'youtube', label: 'YouTube' }, { id: 'ptt', label: 'PTT' }
+  ];
+  mayoralComparisonTrend: ChartData<'line'> = { labels: [], datasets: [] };
+
+  previewMayoralCounty(countyId: string): void {
+    if (!this.mayoralPreviewPinned) this.mayoralPreviewCounty = countyId;
+  }
+
+  openMayoralPreview(): void {
+    this.focusMayoralSection(this.mayoralPreviewTitle?.nativeElement);
+  }
+
+  openMayoralRoster(): void {
+    this.focusMayoralSection(this.mayoralRosterTitle?.nativeElement);
+  }
+
+  openMayoralComparison(): void {
+    this.focusMayoralSection(this.mayoralComparisonTitle?.nativeElement);
+  }
+
+  private focusMayoralSection(title?: HTMLHeadingElement): void {
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start' });
+  }
+
+  get mayoralComparedCandidates() {
+    return this.mayoralComparisonIds
+      .map(id => this.candidates.find(candidate => candidate.id === id))
+      .filter(candidate => candidate !== undefined);
+  }
+
+  toggleMayoralComparison(candidateId: string): void {
+    if (this.mayoralComparisonIds.includes(candidateId)) {
+      this.mayoralComparisonIds = this.mayoralComparisonIds.filter(id => id !== candidateId);
+    } else if (this.mayoralComparisonIds.length < this.mayoralComparisonLimit) {
+      this.mayoralComparisonIds = [...this.mayoralComparisonIds, candidateId];
+    }
+    this.updateMayoralComparison();
+  }
+
+  mayoralCandidateCommentTotal(candidate: any): number {
+    return candidate.total ?? ((candidate.positive ?? 0) + (candidate.negative ?? 0) + (candidate.neutral ?? 0));
+  }
+
+  mayoralPlatformCommentTotal(candidate: any, platform: string): number | null {
+    const row = this.getMayoralPlatformBreakdown(candidate, platform);
+    return row ? row.count ?? ((row.positive ?? row.p ?? 0) + (row.negative ?? row.n ?? 0) + (row.neutral ?? 0)) : null;
+  }
+
+  private getMayoralPlatformBreakdown(candidate: any, platform: string) {
+    const breakdown = candidate.platform_breakdown;
+    return Array.isArray(breakdown) ? breakdown.find(row => row.platform?.toLowerCase() === platform) : breakdown?.[platform];
+  }
+
+  private updateMayoralComparison(): void {
+    if (this.isLocalElection && this.currentView === 'city' && this.mayoralComparisonIds.length >= 2) {
+      const { labels, datasets } = this.buildMayoralCumulativeSeries(this.mayoralComparedCandidates, this.mayoralComparisonColors);
+      this.mayoralComparisonTrend = { labels, datasets };
+    }
+  }
+
+  get mayoralPlatformData(): ChartData<'bar'> {
+    return this.currentView === 'candidate' ? this.barChartData : this.userCountChartData;
+  }
+
+  get hasMayoralPlatformData(): boolean {
+    return this.mayoralPlatformData.datasets.some(dataset => dataset.data.some(value => typeof value === 'number' && value > 0));
+  }
+
+  get mayoralPreview() {
+    const name = this.getCountyLabel(this.mayoralPreviewCounty);
+    const candidates = this.getCandidatesForCounty(this.mayoralPreviewCounty);
+    return {
+      name,
+      count: candidates.length,
+      ...this.summarizeMayoralComments(candidates),
+      winner: MAYORAL_RESULTS[name]?.candidates.find(candidate => candidate.elected)
+    };
+  }
+
+  get mayoralWinners() {
+    return this.countyList.flatMap(({ id, name }) => {
+      const result = MAYORAL_RESULTS[name]?.candidates.find(candidate => candidate.elected);
+      return result ? [{ id, county: name, result }] : [];
+    });
+  }
+
+  get mayoralCountyResults(): MayoralVoteResult[] {
+    return MAYORAL_RESULTS[this.selectedCountyName]?.candidates ?? [];
+  }
+
+  get mayoralOfficialTicketPages() {
+    const { municipality, county } = MAYORAL_OFFICIAL_TICKET_PAGES;
+    if (this.currentView === 'map') return [municipality, county];
+
+    const page = getMayoralCountyTicketPage(this.selectedCountyName);
+    return page ? [page] : [];
+  }
+
+  openMayoralTrends(): void {
+    const title = this.mayoralTrendsTitle?.nativeElement;
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start' });
+  }
+
+  openMayoralResults(): void {
+    const title = this.mayoralResultsTitle?.nativeElement;
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start' });
+  }
+
+  isMayoralSelectedResult(result: MayoralVoteResult): boolean {
+    const key = (name: string) => name.normalize('NFKC').replace(/台/g, '臺').replace(/温/g, '溫').replace(/\s/g, '');
+    return Boolean(this.selectedCandidate && key(this.selectedCandidate.name) === key(result.name));
+  }
+
+  setMayoralMapLayer(layer: 'discussion' | 'results'): void {
+    this.mayoralMapLayer = layer;
+    this.onCountyMouseLeave();
+  }
+
+  getMayoralMapColor(countyId: string): string {
+    if (this.mayoralMapLayer === 'results') {
+      const winner = MAYORAL_RESULTS[this.getCountyLabel(countyId)]?.candidates.find(candidate => candidate.elected);
+      return winner ? this.getMayoralPartyColor(winner.party) : '#263942';
+    }
+    const leader = this.getCountyHoverInfo(countyId, this.getCountyLabel(countyId)).leader;
+    return leader ? this.getMayoralPartyColor(leader.party) : '#263942';
+  }
+
+  getMayoralPartyColor(party: string): string {
+    if (party === '中國國民黨' || party === '國民黨') return '#5283d4';
+    if (party === '民主進步黨' || party === '民進黨') return '#39a879';
+    if (party === '台灣民眾黨' || party === '臺灣民眾黨' || party === '民眾黨') return '#41b9c8';
+    return '#9e8da4';
+  }
+
+  countySearch = '';
+  mayoralDataUnavailable = false;
+  readonly mayoralPeriods = [
+    { value: 'week', label: '7 天' },
+    { value: '2weeks', label: '14 天' },
+    { value: 'month', label: '30 天' },
+    { value: '3months', label: '90 天' },
+    { value: '6months', label: '180 天' },
+    { value: '1year', label: '1 年' }
+  ];
+
+  get filteredCounties() {
+    const query = this.countySearch.trim().toLowerCase().replace(/台/g, '臺');
+    return this.countyList.filter(county => county.name.includes(query) || county.id.includes(query));
+  }
+
+  get mayoralSentiment() {
+    return this.summarizeMayoralComments(this.candidates);
+  }
+
+  private summarizeMayoralComments(candidates: { positive?: number; negative?: number; neutral?: number; total?: number }[]) {
+    let positive = 0;
+    let negative = 0;
+    let total = 0;
+    for (const candidate of candidates) {
+      const positiveCount = candidate.positive ?? 0;
+      const negativeCount = candidate.negative ?? 0;
+      positive += positiveCount;
+      negative += negativeCount;
+      total += candidate.total ?? (positiveCount + negativeCount + (candidate.neutral ?? 0));
+    }
+    return { positive, negative, total };
+  }
+
+  retryMayoralData(): void {
+    this.setQuickFilter(this.currentFilter);
+  }
+
+  private focusMayoralTitle(): void {
+    const heading = this.mayoralTitle?.nativeElement;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }
 
   // 平台清單與代表色（用於候選人×平台長條圖）
   readonly platforms = ['fb', 'threads', 'youtube', 'ptt'];
@@ -274,7 +562,7 @@ export class ElectionAnalysisComponent implements OnInit {
 
     // 關鍵安全鎖：若沒過濾到任何人，不讓 candidates 變成空陣列，回退顯示全資料
     this.candidates = filtered.length > 0 ? filtered : source;
-    this.applyKpisFrom(this.candidates);
+    this.totalCandidates = this.candidates.length;
 
     this.updateCharts();
   }
@@ -298,7 +586,6 @@ export class ElectionAnalysisComponent implements OnInit {
 
     const cleanCandidate = candidateCity.toLowerCase().replace(/[^a-z0-9]/g, '');
     const cleanTarget = targetCountyId.toLowerCase().replace(/[^a-z0-9]/g, '');
-
     return cleanCandidate === cleanTarget;
   }
 
@@ -341,8 +628,19 @@ export class ElectionAnalysisComponent implements OnInit {
     return '#334155';
   }
 
+  getCountyLabel(countyId: string, fallback = countyId): string {
+    return this.countyList.find(county => county.id === countyId)?.name ?? fallback;
+  }
+
   onCountyMouseEnter(location: any, event: MouseEvent): void {
-    this.hoveredCounty = this.getCountyHoverInfo(location.id, location.name);
+    this.previewMayoralCounty(location.id);
+    const name = this.getCountyLabel(location.id, location.name);
+    if (this.mayoralMapLayer === 'results') {
+      const winner = MAYORAL_RESULTS[name]?.candidates.find(candidate => candidate.elected);
+      this.hoveredCounty = { name, leader: winner, percentage: winner?.pct };
+    } else {
+      this.hoveredCounty = this.getCountyHoverInfo(location.id, name);
+    }
     this.updateTooltipPos(event);
   }
 
@@ -448,17 +746,23 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 【進入第二層：縣市戰情室】
   enterCityBattle(countyId: string, countyName?: string): void {
+    this.previewMayoralCounty(countyId);
+    if (this.mayoralComparisonCounty !== countyId) {
+      this.mayoralComparisonCounty = countyId;
+      this.mayoralComparisonIds = [];
+    }
     this.selectedCounty = countyId;
-    const found = this.countyList.find(c => c.id === countyId);
-    this.selectedCountyName = countyName || (found ? found.name : countyId);
+    this.selectedCountyName = countyName || this.getCountyLabel(countyId);
     this.currentView = 'city';
+    this.hoveredCounty = null;
+    this.focusMayoralTitle();
 
     const source = this.allCandidatesWithStats.length > 0
       ? this.allCandidatesWithStats
       : this.allMayoralCandidates;
 
     this.candidates = source.filter(c => c.city === countyId);
-    this.applyKpisFrom(this.candidates);
+    this.totalCandidates = this.candidates.length;
 
     this.selectedCandidate = null;
     this.selectedCandidateForTimeChart = null;
@@ -470,6 +774,8 @@ export class ElectionAnalysisComponent implements OnInit {
   enterCandidateDetail(candidate: any): void {
     this.selectedCandidate = candidate;
     this.currentView = 'candidate';
+    this.focusMayoralTitle();
+    this.updateBarChart();
     if (candidate && candidate.id) {
       this.selectCandidateForTimeChart(candidate.id);
     }
@@ -478,6 +784,7 @@ export class ElectionAnalysisComponent implements OnInit {
   // 【返回第一層：全台大地圖】
   backToFullMap(): void {
     this.currentView = 'map';
+    this.focusMayoralTitle();
     this.selectedCounty = null;
     this.selectedCountyName = '';
     this.selectedCandidate = null;
@@ -488,11 +795,13 @@ export class ElectionAnalysisComponent implements OnInit {
       : this.allMayoralCandidates;
 
     this.resetTotalKpis();
+    this.updateCharts();
   }
 
   // 【返回第二層：縣市戰情室】
   backToCity(): void {
     this.currentView = 'city';
+    this.focusMayoralTitle();
     this.selectedCandidate = null;
     this.selectedCandidateForTimeChart = null;
     this.updateCharts();
@@ -538,48 +847,186 @@ export class ElectionAnalysisComponent implements OnInit {
     maxRotation: 45
   };
 
-  // 圖表選項：跟立委／政治人物頁同一套 tooltip（畫在 canvas 內，不自訂定位）
+  // 圖表選項 - 動態調整標籤顯示
   get lineChartOptions(): any {
     return {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 0 },
-      interaction: {
-        mode: 'nearest' as const,
-        intersect: false
-      },
       plugins: {
         legend: {
+          // 地方選舉：線條 <= 12 才顯示；黨主席：永遠顯示
           display: this.isLocalElection ? this.lineChartData.datasets.length <= 12 : true,
           position: 'top' as const,
+          align: 'start' as const,
           labels: {
             usePointStyle: true,
-            padding: 12,
+            padding: 15,
             boxWidth: 8,
+            boxHeight: 8,
             color: '#94a3b8',
-            font: { size: 11 }
-          }
+            font: {
+              size: 11
+            }
+          },
+          maxWidth: 800,
+          fullSize: true
+        },
+        interaction: {
+          mode: 'nearest' as const,
+          intersect: true,
         },
         tooltip: {
           enabled: true,
           mode: 'nearest' as const,
-          intersect: false,
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          intersect: true,
+          backgroundColor: 'rgba(0, 0, 0, 0.85)',
           titleColor: '#fff',
           bodyColor: '#fff',
-          borderColor: '#fff',
+          borderColor: 'rgba(255, 255, 255, 0.2)',
           borderWidth: 1,
-          cornerRadius: 6,
+          cornerRadius: 10,
           displayColors: true,
-          padding: 12,
-          titleFont: { size: 14, weight: 'bold' as const },
-          bodyFont: { size: 14 },
+          padding: {
+            top: 16,
+            right: 20,
+            bottom: 16,
+            left: 20
+          },
+          titleFont: {
+            size: 16,
+            weight: 'bold' as const
+          },
+          bodyFont: {
+            size: 14
+          },
+          titleSpacing: 10,
+          bodySpacing: 8,
+          boxWidth: 12,
+          boxHeight: 12,
+          boxPadding: 6,
+          maxWidth: 300,
+          filter: (tooltipItem: any) => {
+            return tooltipItem.parsed.y !== null && tooltipItem.parsed.y !== undefined;
+          },
+          positioner: (elements: any[], eventPosition: any) => {
+            const tooltip = elements[0];
+            if (!tooltip || !tooltip.chart) {
+              return false;
+            }
+
+            const chart = tooltip.chart;
+            const chartCanvas = chart.canvas;
+            const chartRect = chartCanvas.getBoundingClientRect();
+
+            const tooltipWidth = tooltip.width || 280;
+            const tooltipHeight = tooltip.height || 180;
+
+            const canvasX = chartRect.left + eventPosition.x;
+            const canvasY = chartRect.top + eventPosition.y;
+
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+
+            const offsetX = 15;
+            const margin = 30;
+
+            let tooltipY = canvasY - tooltipHeight / 2;
+            let tooltipX;
+
+            const rightSpaceAvailable = viewportWidth - canvasX - margin;
+
+            if (rightSpaceAvailable >= tooltipWidth + offsetX) {
+              tooltipX = canvasX + offsetX;
+            } else {
+              tooltipX = canvasX - tooltipWidth - offsetX;
+              if (tooltipX < margin) {
+                tooltipX = margin;
+              }
+            }
+
+            if (tooltipX + tooltipWidth > viewportWidth - margin) {
+              tooltipX = viewportWidth - tooltipWidth - margin;
+            }
+            if (tooltipX < margin) {
+              tooltipX = margin;
+            }
+
+            if (tooltipY < 20) {
+              tooltipY = 20;
+            } else if (tooltipY + tooltipHeight > viewportHeight - 20) {
+              tooltipY = viewportHeight - tooltipHeight - 20;
+              if (tooltipY < 20) {
+                tooltipY = 20;
+              }
+            }
+
+            const relativeX = tooltipX - chartRect.left;
+            const relativeY = tooltipY - chartRect.top;
+
+            return {
+              x: relativeX,
+              y: relativeY
+            };
+          },
           callbacks: {
-            title: (context: any) => context[0]?.label || '',
+            title: (tooltipItems: any[]) => {
+              if (tooltipItems && tooltipItems.length > 0) {
+                const label = tooltipItems[0].label;
+                return `日期：${label}`;
+              }
+              return '';
+            },
             label: (context: any) => {
-              const label = context.dataset.label || '';
-              const value = Number(context.parsed.y || 0).toLocaleString('zh-TW');
-              return `${label}: ${value} 人`;
+              const dataset = context.dataset;
+              const value = context.parsed.y;
+              const label = dataset.label || '未知';
+
+              const formattedValue = value.toLocaleString('zh-TW');
+
+              if (this.selectedCandidateForTimeChart && dataset.label) {
+                const positiveData = dataset.positiveData;
+                const negativeData = dataset.negativeData;
+
+                if (positiveData && negativeData && context.dataIndex !== undefined) {
+                  const positive = positiveData[context.dataIndex] || 0;
+                  const negative = negativeData[context.dataIndex] || 0;
+                  const total = positive + negative;
+
+                  return [
+                    `${label}: ${formattedValue}`,
+                    `  正面: ${positive.toLocaleString('zh-TW')}`,
+                    `  負面: ${negative.toLocaleString('zh-TW')}`,
+                    `  總計: ${total.toLocaleString('zh-TW')}`
+                  ];
+                }
+              }
+
+              return this.isLocalElection
+                ? `${label} · ${formattedValue} 則留言`
+                : `${label} - 累計評論總網友數: ${formattedValue}`;
+            },
+            afterLabel: (context: any) => {
+              if (!this.selectedCandidateForTimeChart) {
+                const allDatasets = context.chart.data.datasets;
+                const dataIndex = context.dataIndex;
+                const allValues = allDatasets
+                  .map((ds: any) => ds.data[dataIndex])
+                  .filter((v: any) => v !== null && v !== undefined && !isNaN(v));
+                const currentValue = context.parsed.y;
+
+                if (allValues.length > 1) {
+                  const sortedValues = [...allValues].sort((a: number, b: number) => b - a);
+                  const rank = sortedValues.indexOf(currentValue) + 1;
+                  return `排名：第 ${rank} 名 / ${allValues.length} 位候選人`;
+                }
+              }
+              return '';
+            },
+            labelColor: (context: any) => {
+              return {
+                borderColor: context.dataset.borderColor || context.dataset.backgroundColor,
+                backgroundColor: context.dataset.borderColor || context.dataset.backgroundColor
+              };
             }
           }
         }
@@ -587,26 +1034,70 @@ export class ElectionAnalysisComponent implements OnInit {
       scales: {
         x: {
           display: true,
-          title: { display: true, text: '時間', color: '#94a3b8' },
+          title: {
+            display: true,
+            text: '時間',
+            color: '#94a3b8',
+            font: {
+              size: 12,
+              weight: 'bold' as const
+            },
+            padding: {
+              top: 10,
+              bottom: 5
+            }
+          },
           ticks: {
             color: '#94a3b8',
+            font: {
+              size: 10
+            },
             maxTicksLimit: this.dynamicChartOptions.maxTicksLimit,
             autoSkip: this.dynamicChartOptions.autoSkip,
-            maxRotation: this.dynamicChartOptions.maxRotation
+            maxRotation: this.dynamicChartOptions.maxRotation,
+            minRotation: 0,
+            padding: 8
           },
-          grid: { color: 'rgba(148, 163, 184, 0.12)' },
+          grid: {
+            color: 'rgba(148, 163, 184, 0.12)',
+            display: true
+          },
           border: { color: 'rgba(148, 163, 184, 0.25)' }
         },
         y: {
           display: true,
           beginAtZero: true,
-          title: { display: true, text: '累計人數', color: '#94a3b8' },
+          title: {
+            display: true,
+            text: this.isLocalElection ? '累計留言數' : '累計評論總網友數',
+            color: '#94a3b8',
+            font: {
+              size: 12,
+              weight: 'bold' as const
+            },
+            padding: {
+              top: 5,
+              right: 10
+            }
+          },
           ticks: {
             color: '#94a3b8',
-            maxTicksLimit: 6,
-            callback: (value: any) => Number(value).toLocaleString('zh-TW')
+            font: {
+              size: 10
+            },
+            maxTicksLimit: 8,
+            padding: 8,
+            callback: function(value: any) {
+              if (value >= 10000) {
+                return (value / 10000).toFixed(1) + '萬';
+              }
+              return value.toLocaleString('zh-TW');
+            }
           },
-          grid: { color: 'rgba(148, 163, 184, 0.12)' },
+          grid: {
+            color: 'rgba(148, 163, 184, 0.12)',
+            display: true
+          },
           border: { color: 'rgba(148, 163, 184, 0.25)' }
         }
       }
@@ -618,38 +1109,23 @@ export class ElectionAnalysisComponent implements OnInit {
   barChartOptions: ChartOptions<'bar'> = {
     responsive: true,
     maintainAspectRatio: false,
-    animation: { duration: 0 },
-    interaction: {
-      mode: 'index',
-      intersect: false
-    },
     plugins: {
       legend: {
         display: true,
         position: 'top',
         labels: {
           usePointStyle: true,
-          padding: 12,
-          boxWidth: 8,
+          padding: 16,
+          boxWidth: 12,
           color: '#94a3b8'
         }
       },
       tooltip: {
-        enabled: true,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        titleColor: '#fff',
-        bodyColor: '#fff',
-        borderColor: '#fff',
-        borderWidth: 1,
-        cornerRadius: 6,
-        padding: 12,
-        callbacks: {
-          label: (context: any) => {
-            const label = context.dataset.label || '';
-            const value = Number(context.parsed.y || 0).toLocaleString('zh-TW');
-            return `${label}: ${value} 人`;
-          }
-        }
+        backgroundColor: 'rgba(7, 19, 26, 0.92)',
+        titleColor: '#5eead4',
+        bodyColor: '#f1f5f9',
+        borderColor: 'rgba(45, 212, 191, 0.4)',
+        borderWidth: 1
       }
     },
     scales: {
@@ -703,7 +1179,6 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 狀態
   isLoading = false;
-  isBlackout = false;
   totalCandidates = 0;
   totalSentiment = 0;
   averageSentiment = 0;
@@ -722,23 +1197,9 @@ export class ElectionAnalysisComponent implements OnInit {
   // ==========================================
   ngOnInit(): void {
     this.route.params.subscribe(params => {
-      this.electionId = params['id'];
-
-      // 民調封關期間：只顯示封關提示，不載入任何數據
-      this.isBlackout = isPollBlackout(this.electionId);
-      if (this.isBlackout) {
-        this.election = getElectionById(this.electionId);
-        this.isLoading = false;
-        return;
-      }
-
-      // 【地方選舉專用】地圖 viewBox
-      if (this.isLocalElection && this.taiwanMap && (this.taiwanMap as any).viewBox) {
-        this.viewBox = (this.taiwanMap as any).viewBox;
-      }
+      this.electionId = this.route.snapshot.data['electionId'] ?? params['id'];
 
       if (this.electionId) {
-        // 地方選舉第一層是全台地圖，不要預設台北，否則 KPI 會變成 3 人
         this.loadElectionData();
       } else {
         this.router.navigate(['/election-analysis']);
@@ -775,7 +1236,19 @@ export class ElectionAnalysisComponent implements OnInit {
       // 長條圖 Y 軸標題（各自規定）
       const yScale: any = (this.barChartOptions.scales as any)?.y;
       if (yScale?.title) {
-        yScale.title.text = this.isLocalElection ? '網友數量' : '網友數';
+        yScale.title.text = this.isLocalElection ? '數量' : '網友數';
+      }
+
+      if (this.isLocalElection) {
+        this.mayoralBarOptions = { ...this.barChartOptions, animation: false };
+        const scales = this.barChartOptions.scales;
+        this.mayoralCandidateBarOptions = {
+          ...this.mayoralBarOptions,
+          scales: {
+            x: { ...scales?.['x'], title: { display: true, text: '平台', color: '#94a3b8' } },
+            y: { ...scales?.['y'], title: { display: true, text: '留言數', color: '#94a3b8' } }
+          }
+        };
       }
 
       // 初始化日期範圍
@@ -803,134 +1276,69 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   // 【地方選舉版】
-  private loadElectionAnalysisDataLocal(days: any): void {
-    this.isLoading = true;
+  private loadElectionAnalysisDataLocal(days: string): void {
+    const previous = this.allCandidatesWithStats;
+    this.isLoading = previous.length === 0;
+    this.mayoralDataUnavailable = false;
 
-    const targetCandidateNames = this.candidates.map(c => c.name);
-    console.log('📊 本次選舉候選人：', targetCandidateNames);
+    const configuredCandidates = this.election.candidates;
+    const candidateNames = configuredCandidates.map((candidate: any) => candidate.name);
+    const previousByName = new Map(previous.map(candidate => [candidate.name, candidate]));
 
-    this.electionService
-      .getElectionAnalysisData(targetCandidateNames, days)
-      .subscribe({
-        next: (res: any) => {
-          const rawList: any[] =
-            res?.candidates ||
-            res?.data ||
-            (Array.isArray(res) ? res : []);
+    this.electionService.getElectionAnalysisData(candidateNames, days).subscribe({
+      next: response => {
+        const rows: any[] = response?.candidates || response?.data || (Array.isArray(response) ? response : []);
+        const byName = new Map(rows.map(candidate => [candidate.name ?? candidate.candidate_name, candidate]));
+        const byId = new Map(rows.map(candidate => [candidate.id, candidate]));
 
-          // 以目前選舉設定為主
-          this.allCandidatesWithStats = this.candidates.map(
-            (configCandidate: any) => {
+        this.allCandidatesWithStats = configuredCandidates.map((candidate: any) => {
+          const stats = byName.get(candidate.name) ?? byId.get(candidate.id);
+          const positive = stats?.positive ?? stats?.positive_count ?? stats?.support_count ?? 0;
+          const negative = stats?.negative ?? stats?.negative_count ?? stats?.oppose_count ?? 0;
+          const sentimentTotal = positive + negative;
 
-              const backendItem = rawList.find(
-                (item: any) =>
-                  item.name === configCandidate.name ||
-                  item.candidate_name === configCandidate.name ||
-                  item.id === configCandidate.id
-              );
+          return {
+            ...candidate,
+            ...stats,
+            name: candidate.name,
+            id: candidate.id,
+            party: candidate.party,
+            city: candidate.city,
+            photo: candidate.photo,
+            color: this.getPartyColor(candidate.party),
+            positive,
+            negative,
+            positive_rate: stats?.positive_rate ?? (sentimentTotal ? Math.round(positive / sentimentTotal * 1000) / 10 : 0),
+            platform_breakdown: stats?.platform_breakdown ?? stats?.platforms ?? {
+              fb: stats?.fb ?? 0, threads: stats?.threads ?? 0, youtube: stats?.youtube ?? 0, ptt: stats?.ptt ?? 0
+            },
+            time_series_stats: stats?.time_series_stats ?? { stats_points: stats?.time_series ?? stats?.stats_points ?? [] },
+            visible: previousByName.get(candidate.name)?.visible ?? true
+          };
+        });
 
-              if (!backendItem) {
-                return {
-                  ...configCandidate,
-                  positive: 0,
-                  negative: 0,
-                  support_count: 0,
-                  visible: true,
-                  time_series_stats: {
-                    stats_points: []
-                  }
-                };
-              }
+        const county = this.selectedCounty;
+        this.candidates = county
+          ? this.allCandidatesWithStats.filter(candidate => this.isCountyMatch(candidate.city, county))
+          : this.allCandidatesWithStats;
+        this.totalCandidates = this.candidates.length;
 
-              const pos =
-                backendItem.positive ??
-                backendItem.positive_count ??
-                backendItem.support_count ??
-                0;
-
-              const neg =
-                backendItem.negative ??
-                backendItem.negative_count ??
-                backendItem.oppose_count ??
-                0;
-
-              return {
-                ...configCandidate,
-                ...backendItem,
-
-                // 保留前端設定
-                name: configCandidate.name,
-                id: configCandidate.id,
-                party: configCandidate.party,
-                photo: configCandidate.photo,
-
-                positive: pos,
-                negative: neg,
-
-                positive_rate:
-                  backendItem.positive_rate ??
-                  (
-                    pos + neg > 0
-                      ? Math.round((pos / (pos + neg)) * 1000) / 10
-                      : 0
-                  ),
-
-                platform_breakdown:
-                  backendItem.platform_breakdown ||
-                  backendItem.platforms || {
-                    fb: backendItem.fb || 0,
-                    threads: backendItem.threads || 0,
-                    youtube: backendItem.youtube || 0,
-                    ptt: backendItem.ptt || 0
-                  },
-
-                time_series_stats:
-                  backendItem.time_series_stats || {
-                    stats_points:
-                      backendItem.time_series ||
-                      backendItem.stats_points ||
-                      []
-                  },
-
-                visible: true
-              };
-            }
-          );
-
-          if (this.currentView === 'city' && this.selectedCounty) {
-            this.filterCandidatesByCounty(this.selectedCounty);
-          } else {
-            this.candidates = this.allCandidatesWithStats;
-            this.resetTotalKpis();
-          }
-
-          this.isLoading = false;
-
-          console.log(
-            '✅ 本次選舉實際顯示候選人：',
-            this.candidates.map(c => c.name)
-          );
-        },
-
-        error: (err: any) => {
-          console.error('❌ 載入選舉分析失敗：', err);
-
-          this.allCandidatesWithStats = this.candidates.map(c => ({
-            ...c,
-            positive: 0,
-            negative: 0,
-            support_count: 0,
-            visible: true,
-            time_series_stats: {
-              stats_points: []
-            }
-          }));
-
-          this.candidates = this.allCandidatesWithStats;
-          this.resetTotalKpis();
-          this.isLoading = false;
+        if (this.selectedCandidate) {
+          const candidateId = this.selectedCandidate.id;
+          this.selectedCandidate = this.candidates.find(candidate => candidate.id === candidateId) ?? null;
         }
-      });
+
+        this.updateCharts();
+        this.isLoading = false;
+        this.isLoadingTimeData = false;
+      },
+      error: (error: unknown) => {
+        console.error('載入縣市長選舉分析失敗:', error);
+        this.mayoralDataUnavailable = true;
+        this.isLoading = false;
+        this.isLoadingTimeData = false;
+      }
+    });
   }
 
   // 【黨主席版（學長）】
@@ -1004,6 +1412,73 @@ export class ElectionAnalysisComponent implements OnInit {
     this.updateLineChart();
     this.updateBarChart();
     this.updateUserCountChart();
+    this.updateMayoralComparison();
+  }
+
+  private updateMayoralDailyChart(): void {
+    const selected = this.selectedCandidate;
+    const candidates = this.currentView === 'candidate' && selected ? [selected] : this.candidates.filter(candidate => candidate.visible);
+    const byDate = new Map<string, number>();
+    for (const candidate of candidates) {
+      const points = (candidate.time_series_stats?.stats_points ?? []) as DailyMayoralPoint[];
+      let previousTotal = 0;
+      for (const point of [...points].sort((a, b) => a.date.localeCompare(b.date))) {
+        const count = point.daily_comments ?? Math.max(0, (point.total_count ?? previousTotal) - previousTotal);
+        previousTotal = point.total_count ?? previousTotal + count;
+        byDate.set(point.date, (byDate.get(point.date) ?? 0) + count);
+      }
+    }
+
+    const previousDate = this.mayoralSelectedTrendDay?.date;
+    const electionInPeriod = this.mayoralElectionDay >= this.startDate && this.mayoralElectionDay <= this.endDate;
+    this.mayoralTrendDays = buildMayoralTrendDays(byDate, electionInPeriod ? [this.mayoralElectionDay] : []);
+    const labels = this.mayoralTrendDays.map(day => day.date);
+    this.mayoralElectionTrendIndex = labels.indexOf(this.mayoralElectionDay);
+    const previousIndex = previousDate ? labels.indexOf(previousDate) : -1;
+    const latestObservedDate = [...byDate.keys()].sort().at(-1);
+    this.mayoralTrendIndex = previousIndex >= 0 ? previousIndex : Math.max(0, latestObservedDate ? labels.indexOf(latestObservedDate) : 0);
+
+    this.mayoralDailyPeak = this.mayoralTrendDays.reduce<{ date: string; count: number } | null>((peak, day) =>
+      day.count > 0 && (!peak || day.count > peak.count) ? day : peak, null);
+
+    this.mayoralDailyData = {
+      labels,
+      datasets: labels.length ? [{
+        label: '新增留言',
+        data: this.mayoralTrendDays.map(day => day.count),
+        borderRadius: 3,
+        backgroundColor: labels.map(date => date === this.mayoralElectionDay ? MAYORAL_ELECTION_MARK_COLOR
+          : date === this.mayoralDailyPeak?.date ? MAYORAL_PEAK_MARK_COLOR : '#5eead4'),
+        maxBarThickness: 28
+      }] : []
+    };
+
+    // 折線與長條共用日曆日期，缺少新留言的日子沿用前一天的累計。
+    const original = this.lineChartData;
+    const originalDateIndexes = new Map((original.labels ?? []).map((date, index) => [date, index]));
+    const datasets = original.datasets.map(dataset => {
+      let previous = 0;
+      const data = labels.map(date => {
+        const index = originalDateIndexes.get(date);
+        if (index !== undefined && typeof dataset.data[index] === 'number') previous = Number(dataset.data[index]);
+        return previous;
+      });
+      return { ...dataset, data };
+    });
+    if (this.currentView === 'candidate' && labels.length) {
+      datasets.unshift({
+        label: '累計留言',
+        data: this.mayoralTrendDays.map(day => day.cumulative),
+        borderColor: '#8ab7ff',
+        backgroundColor: '#8ab7ff',
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        fill: false,
+        tension: 0.2
+      });
+    }
+    this.lineChartData = { labels, datasets: labels.length ? datasets : [] };
+    this.updateChartOptionsForDataPoints(labels.length);
   }
 
   // ==========================================
@@ -1012,6 +1487,12 @@ export class ElectionAnalysisComponent implements OnInit {
   updateLineChart(): void {
     if (this.isLocalElection) {
       this.updateLineChartLocal();
+      this.updateMayoralDailyChart();
+      this.mayoralLineOptions = { ...this.lineChartOptions, animation: false };
+      this.mayoralLinkedLineOptions = {
+        ...this.mayoralLineOptions,
+        plugins: { ...this.mayoralLineOptions.plugins, tooltip: { enabled: false } }
+      };
     } else {
       this.updateLineChartChairman();
     }
@@ -1019,7 +1500,9 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 【地方選舉版】
   private updateLineChartLocal(): void {
-    const visibleCandidates = this.candidates.filter(c => c.visible);
+    const visibleCandidates = this.currentView === 'candidate' && this.selectedCandidate
+      ? [this.selectedCandidate]
+      : this.candidates.filter(candidate => candidate.visible);
 
     if (visibleCandidates.length === 0) {
       this.lineChartData = { labels: [], datasets: [] };
@@ -1050,8 +1533,10 @@ export class ElectionAnalysisComponent implements OnInit {
               backgroundColor: 'rgba(16, 185, 129, 0.1)',
               tension: 0.3,
               fill: true,
-              pointRadius: 0,
-              pointHoverRadius: 4
+              pointBackgroundColor: '#10b981',
+              pointBorderColor: '#10b981',
+              pointRadius: 4,
+              pointHoverRadius: 6
             } as any,
             {
               label: '負面',
@@ -1062,8 +1547,10 @@ export class ElectionAnalysisComponent implements OnInit {
               backgroundColor: 'rgba(239, 68, 68, 0.1)',
               tension: 0.3,
               fill: true,
-              pointRadius: 0,
-              pointHoverRadius: 4
+              pointBackgroundColor: '#ef4444',
+              pointBorderColor: '#ef4444',
+              pointRadius: 4,
+              pointHoverRadius: 6
             } as any
           ]
         };
@@ -1151,55 +1638,26 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 【地方選舉版】各平台正/負面 (P/N)
   private updateBarChartLocal(): void {
-    const visibleCandidates = this.candidates.filter(c => c.visible);
-
-    if (visibleCandidates.length === 0) {
+    const candidate = this.selectedCandidate;
+    if (this.currentView !== 'candidate' || !candidate) {
       this.barChartData = { labels: [], datasets: [] };
       return;
     }
 
-    const labels = visibleCandidates.map(c => c.name);
-    const datasets: any[] = [];
-
-    this.platforms.forEach(platform => {
-      const pLower = platform.toLowerCase();
-
-      const positiveData = visibleCandidates.map(c => {
-        const breakdown = c.platform_breakdown?.[pLower] || c.platforms?.[pLower];
-        if (typeof breakdown === 'object' && breakdown !== null) {
-          return Number(breakdown.positive ?? breakdown.p ?? 0);
-        }
-        return 0;
-      });
-
-      const negativeData = visibleCandidates.map(c => {
-        const breakdown = c.platform_breakdown?.[pLower] || c.platforms?.[pLower];
-        if (typeof breakdown === 'object' && breakdown !== null) {
-          return Number(breakdown.negative ?? breakdown.n ?? 0);
-        }
-        return 0;
-      });
-
-      const baseColor = this.platformColors[platform] || '#38bdf8';
-
-      datasets.push({
-        label: `${platform.toUpperCase()} - 正面 (P)`,
-        data: positiveData,
-        backgroundColor: baseColor,
-        borderColor: baseColor,
-        borderWidth: 1
-      });
-
-      datasets.push({
-        label: `${platform.toUpperCase()} - 負面 (N)`,
-        data: negativeData,
-        backgroundColor: this.adjustColorOpacity(baseColor, 0.4),
-        borderColor: baseColor,
-        borderWidth: 1
-      });
+    const counts = this.platforms.map(platform => {
+      const row = this.getMayoralPlatformBreakdown(candidate, platform);
+      return {
+        positive: Number(row?.positive ?? row?.p ?? 0),
+        negative: Number(row?.negative ?? row?.n ?? 0)
+      };
     });
-
-    this.barChartData = { labels, datasets };
+    this.barChartData = {
+      labels: ['Facebook', 'Threads', 'YouTube', 'PTT'],
+      datasets: [
+        { label: '正面留言', data: counts.map(row => row.positive), backgroundColor: '#4ccca7', borderRadius: 4 },
+        { label: '負面留言', data: counts.map(row => row.negative), backgroundColor: '#f27d87', borderRadius: 4 }
+      ]
+    };
   }
 
   // 【黨主席版（學長）】正/負面網友數
@@ -1240,7 +1698,10 @@ export class ElectionAnalysisComponent implements OnInit {
       return;
     }
 
-    const visibleCandidates = this.candidates.filter(c => c.visible);
+    const filtered = this.candidates.filter(candidate => candidate.visible);
+    const visibleCandidates = this.currentView === 'map'
+      ? filtered.sort((a, b) => (b.platform_support_total ?? 0) - (a.platform_support_total ?? 0)).slice(0, 10)
+      : filtered;
 
     if (visibleCandidates.length === 0) {
       this.userCountChartData = { labels: [], datasets: [] };
@@ -1531,7 +1992,7 @@ export class ElectionAnalysisComponent implements OnInit {
       this.resetTotalKpis();
 
     } else {
-      this.router.navigate(['/election-analysis']);
+      this.router.navigate([this.hasDedicatedEntry ? '/' : '/election-analysis']);
     }
   }
 
@@ -1540,30 +2001,17 @@ export class ElectionAnalysisComponent implements OnInit {
     const source = this.allCandidatesWithStats && this.allCandidatesWithStats.length > 0
       ? this.allCandidatesWithStats
       : this.allMayoralCandidates;
-    this.applyKpisFrom(source);
-  }
 
-  // 從候選人清單算出 KPI：人數、累計評論、平均
-  private applyKpisFrom(source: any[]): void {
-    if (!source || source.length === 0) {
-      this.totalCandidates = 0;
-      this.totalSentiment = 0;
-      this.averageSentiment = 0;
-      return;
+    if (source && source.length > 0) {
+      this.totalCandidates = source.length;
+      this.totalSentiment = source.reduce(
+        (sum, c) => sum + (c.positive || 0) + (c.negative || 0),
+        0
+      );
+      this.averageSentiment = this.totalCandidates > 0
+        ? Math.round(this.totalSentiment / this.totalCandidates)
+        : 0;
     }
-
-    this.totalCandidates = source.length;
-    this.totalSentiment = source.reduce((sum, c) => sum + this.candidateVolume(c), 0);
-    this.averageSentiment = Math.round(this.totalSentiment / this.totalCandidates);
-  }
-
-  // 優先用 API 的 total（含中立），再退回正負面或支持數
-  private candidateVolume(c: any): number {
-    const pn =
-      (Number(c.positive) || 0) +
-      (Number(c.negative) || 0) +
-      (Number(c.neutral) || 0);
-    return Number(c.total) || pn || Number(c.support_count) || 0;
   }
 
   // 載入特定候選人的時間序列數據（依模式分流）
@@ -1673,82 +2121,63 @@ export class ElectionAnalysisComponent implements OnInit {
     }
   }
 
-  // 【地方選舉版】stats_points 結構
-  private processCandidatesTimeSeriesDataLocal(): void {
-    if (!this.candidates || this.candidates.length === 0) {
-      this.lineChartData = { labels: [], datasets: [] };
-      return;
+  // 以相同日期對齊累計留言，供縣市趨勢和候選人並排比較使用。
+  private buildMayoralCumulativeSeries(candidates: any[], colors?: readonly string[]) {
+    const series = candidates.map((candidate, index) => ({
+      candidate,
+      color: colors?.[index] ?? candidate.color,
+      points: (candidate.time_series_stats?.stats_points ?? []) as Array<{
+        date: string; total_count?: number; sentiment_counts?: Record<string, number>;
+      }>
+    })).filter(({ points }) => points.length > 0);
+    const dates = new Set<string>();
+    for (const { points } of series) {
+      for (const point of points) {
+        if (point.date) dates.add(point.date);
+      }
     }
+    const labels = [...dates].sort();
 
-    const candidatesWithData = this.candidates.filter(c =>
-      c.visible && c.time_series_stats && c.time_series_stats.stats_points && c.time_series_stats.stats_points.length > 0
-    );
-
-    if (candidatesWithData.length === 0) {
-      const emptyLabels = this.generateTimeAxisLabels(7, this.currentFilter);
-      this.lineChartData = { labels: emptyLabels, datasets: [] };
-      return;
-    }
-
-    // 【第一層：全台選情地圖】加總所有候選人數據
-    if (this.currentView === 'map') {
-      const dateMap = new Map<string, number>();
-
-      candidatesWithData.forEach(candidate => {
-        const points = candidate.time_series_stats.stats_points || [];
-        points.forEach((p: any) => {
-          if (p.date) {
-            const count = p.total_count ?? ((p.sentiment_counts?.positive || 0) + (p.sentiment_counts?.negative || 0));
-            dateMap.set(p.date, (dateMap.get(p.date) || 0) + count);
-          }
-        });
+    // 各候選人發文日期可能不同。遇到沒有新留言的日期，延續上一個累計值。
+    const datasets = series.map(({ candidate, color, points }) => {
+      const byDate = new Map(points.map(point => [point.date, point]));
+      let total = 0;
+      const data = labels.map(date => {
+        const point = byDate.get(date);
+        if (point) {
+          const sentiment = point.sentiment_counts;
+          total = point.total_count ?? ((sentiment?.['positive'] ?? 0) + (sentiment?.['negative'] ?? 0) + (sentiment?.['neutral'] ?? 0));
+        }
+        return total;
       });
-
-      const sortedDates = Array.from(dateMap.keys()).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
-      const totalData = sortedDates.map(date => dateMap.get(date) || 0);
-
-      this.lineChartData = {
-        labels: sortedDates,
-        datasets: [
-          {
-            label: '全台累計評論總網友數',
-            data: totalData,
-            borderColor: '#22d3ee',
-            backgroundColor: 'rgba(34, 211, 238, 0.15)',
-            tension: 0.35,
-            fill: true,
-            pointRadius: 0,
-            pointHoverRadius: 4
-          } as any
-        ]
-      };
-
-      this.updateChartOptionsForDataPoints(sortedDates.length);
-      return;
-    }
-
-    // 【第二層：縣市戰情室】各候選人獨立線條
-    const firstCandidate = candidatesWithData[0];
-    const statsPoints = firstCandidate.time_series_stats.stats_points;
-    const labels = statsPoints.map((p: any) => p.date);
-
-    const datasets = candidatesWithData.map(candidate => {
-      const candidatePoints = candidate.time_series_stats?.stats_points || [];
-      const candidateData = candidatePoints.map((point: any) => point.total_count || 0);
-
       return {
         label: candidate.name,
-        data: candidateData,
-        borderColor: candidate.color,
-        backgroundColor: candidate.color + '20',
+        data,
+        borderColor: color,
+        backgroundColor: color + '20',
         tension: 0.3,
-        fill: false,
-        pointRadius: 0,
-        pointHoverRadius: 4
+        pointRadius: 1,
+        pointHoverRadius: 5
       };
     });
 
-    this.lineChartData = { labels: labels, datasets: datasets as any };
+    return { labels, datasets };
+  }
+
+  private processCandidatesTimeSeriesDataLocal(): void {
+    const { labels, datasets } = this.buildMayoralCumulativeSeries(this.candidates.filter(candidate => candidate.visible));
+    this.lineChartData = {
+      labels,
+      datasets: this.currentView === 'map' && datasets.length ? [{
+        label: '全台累計留言數',
+        data: labels.map((_, index) => datasets.reduce((total, dataset) => total + dataset.data[index], 0)),
+        borderColor: '#5eead4',
+        backgroundColor: 'rgba(94, 234, 212, 0.12)',
+        fill: true,
+        pointRadius: 1,
+        pointHoverRadius: 5
+      }] : datasets
+    };
     this.updateChartOptionsForDataPoints(labels.length);
   }
 
@@ -1821,8 +2250,10 @@ export class ElectionAnalysisComponent implements OnInit {
           backgroundColor: candidate.color + '20',
           tension: 0.3,
           fill: false,
-          pointRadius: 0,
-          pointHoverRadius: 4
+          pointBackgroundColor: candidate.color,
+          pointBorderColor: candidate.color,
+          pointRadius: 4,
+          pointHoverRadius: 6
         };
       });
 
@@ -1876,6 +2307,9 @@ export class ElectionAnalysisComponent implements OnInit {
     this.dynamicChartOptions.autoSkip = autoSkip;
     this.dynamicChartOptions.maxRotation = maxRotation;
 
+    // 2026 的原生 canvas 由 Chart.js 依容器大小自動調整。
+    if (this.isLocalElection) return;
+
     setTimeout(() => {
       if (this.lineChartComponent?.chart) {
         this.lineChartComponent.chart.update('none');
@@ -1904,11 +2338,8 @@ export class ElectionAnalysisComponent implements OnInit {
     const timeRange = timeRangeMap[period] || '365';
 
     if (this.isLocalElection) {
-      // 【地方選舉版】一律用主清單 API 重新載入；內部 updateCharts() 會依目前模式重畫
       this.loadElectionAnalysisData(timeRange);
-
-      this.updateBarChart();
-      this.updateUserCountChart();
+      return;
     } else {
       // 【黨主席版（學長）】選了個人就只重載該候選人，否則重載全部
       if (this.selectedCandidateForTimeChart) {
@@ -1929,7 +2360,7 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 根據時間範圍更新日期範圍 - 使用選舉的 end_date
   private updateDateRangeForPeriod(period: string): void {
-    if (!this.election || !this.election.end_date) {
+    if (this.isLocalElection || !this.election || !this.election.end_date) {
       const today = new Date();
       this.endDate = today.toISOString().split('T')[0];
     } else {
