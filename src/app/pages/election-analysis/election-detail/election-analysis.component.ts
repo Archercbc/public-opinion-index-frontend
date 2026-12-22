@@ -16,7 +16,7 @@ import {
 } from './mayoral-2026-results';
 import {
   buildMayoralTrendDays, createMayoralTrendMarkers, MAYORAL_ELECTION_MARK_COLOR,
-  MAYORAL_PEAK_MARK_COLOR, mayoralDailyCounts, MayoralTrendDay, MayoralTrendPoint
+  MAYORAL_PEAK_MARK_COLOR, mayoralDailyCounts, MayoralTrendDay, MayoralTrendPoint, summarizeMayoralPeriod
 } from './mayoral-trend-sync';
 
 // 自定義數據集類型
@@ -273,6 +273,7 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   mayoralPlatformCommentTotal(candidate: any, platform: string): number | null {
+    if (this.mayoralPeriodBreakdownUnavailable) return null;
     const row = this.getMayoralPlatformBreakdown(candidate, platform);
     return row ? row.count ?? ((row.positive ?? row.p ?? 0) + (row.negative ?? row.n ?? 0) + (row.neutral ?? 0)) : null;
   }
@@ -294,6 +295,7 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   get hasMayoralPlatformData(): boolean {
+    if (this.mayoralPeriodBreakdownUnavailable) return false;
     return this.mayoralPlatformData.datasets.some(dataset => dataset.data.some(value => typeof value === 'number' && value > 0));
   }
 
@@ -346,6 +348,9 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   getMayoralMapColor(countyId: string): string {
+    if (this.mayoralMapLayer === 'discussion' && (this.isLoadingTimeData || this.mayoralDataUnavailable || this.isMayoralCountyBreakdownUnavailable(countyId))) {
+      return '#263942';
+    }
     if (this.mayoralMapLayer === 'results') {
       const winner = MAYORAL_RESULTS[this.getCountyLabel(countyId)]?.candidates.find(candidate => candidate.elected);
       return winner ? this.getMayoralPartyColor(winner.party) : '#263942';
@@ -363,13 +368,24 @@ export class ElectionAnalysisComponent implements OnInit {
 
   countySearch = '';
   mayoralDataUnavailable = false;
+  get mayoralPeriodBreakdownUnavailable(): boolean {
+    return this.candidates.some(candidate => candidate.mayoralPeriodBreakdownAvailable === false);
+  }
+
+  private isMayoralCountyBreakdownUnavailable(countyId: string): boolean {
+    return this.getCandidatesForCounty(countyId).some(candidate => candidate.mayoralPeriodBreakdownAvailable === false);
+  }
+  mayoralUsingSavedTrend = false;
+  private mayoralPeriodRequest = 0;
+  private readonly mayoralPeriodCache = new Map<string, any[]>();
+  private mayoralAnnualData?: { startDate: string; endDate: string; rows: any[] };
   readonly mayoralPeriods = [
-    { value: 'week', label: '7 天' },
-    { value: '2weeks', label: '14 天' },
-    { value: 'month', label: '30 天' },
-    { value: '3months', label: '90 天' },
-    { value: '6months', label: '180 天' },
-    { value: '1year', label: '1 年' }
+    { value: 'week', days: 7, label: '7 天' },
+    { value: '2weeks', days: 14, label: '14 天' },
+    { value: 'month', days: 30, label: '30 天' },
+    { value: '3months', days: 90, label: '90 天' },
+    { value: '6months', days: 180, label: '180 天' },
+    { value: '1year', days: 365, label: '1 年' }
   ];
 
   get filteredCounties() {
@@ -396,6 +412,7 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   retryMayoralData(): void {
+    this.mayoralPeriodCache.delete(this.startDate + '/' + this.endDate);
     this.setQuickFilter(this.currentFilter);
   }
 
@@ -670,6 +687,8 @@ export class ElectionAnalysisComponent implements OnInit {
     if (this.mayoralMapLayer === 'results') {
       const winner = MAYORAL_RESULTS[name]?.candidates.find(candidate => candidate.elected);
       this.hoveredCounty = { name, leader: winner, percentage: winner?.pct };
+    } else if (this.isLoadingTimeData || this.mayoralDataUnavailable || this.isMayoralCountyBreakdownUnavailable(location.id)) {
+      this.hoveredCounty = { name };
     } else {
       this.hoveredCounty = this.getCountyHoverInfo(location.id, name);
     }
@@ -1309,75 +1328,106 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 【地方選舉版】
   private loadElectionAnalysisDataLocal(days: string): void {
-    const previous = this.allCandidatesWithStats;
-    this.isLoading = previous.length === 0;
+    const request = ++this.mayoralPeriodRequest;
+    const { startDate, endDate } = this;
+    const key = startDate + '/' + endDate;
+    this.isLoading = this.allCandidatesWithStats.length === 0;
     this.mayoralDataUnavailable = false;
+    this.mayoralUsingSavedTrend = false;
 
-    const configuredCandidates = this.election.candidates;
-    const candidateNames = configuredCandidates.map((candidate: any) => candidate.name);
-    const previousByName = new Map(previous.map(candidate => [candidate.name, candidate]));
+    const cached = this.mayoralPeriodCache.get(key);
+    if (cached) {
+      this.applyMayoralPeriod(cached);
+      return;
+    }
 
-    this.electionService.getElectionAnalysisData(candidateNames, days).subscribe({
+    const useSavedTrend = (error: unknown) => {
+      if (request !== this.mayoralPeriodRequest) return;
+      console.error('載入縣市長選舉分析失敗:', error);
+      const annual = this.mayoralAnnualData;
+      if (annual && startDate >= annual.startDate && endDate === annual.endDate) {
+        this.applyMayoralPeriod(annual.rows, true);
+        return;
+      }
+      this.mayoralDataUnavailable = true;
+      this.isLoading = false;
+      this.isLoadingTimeData = false;
+    };
+
+    const names = this.election.candidates.map((candidate: { name: string }) => candidate.name);
+    this.electionService.getElectionAnalysisData(names, days).subscribe({
       next: response => {
-        if (response?.success === false || response?.status === 'error') {
-          this.mayoralDataUnavailable = true;
-          this.isLoading = false;
-          this.isLoadingTimeData = false;
+        if (request !== this.mayoralPeriodRequest) return;
+        const rows = Array.isArray(response) ? response : response?.candidates ?? response?.data;
+        if (response?.success === false || response?.status === 'error' || !Array.isArray(rows)) {
+          useSavedTrend(new Error('無效的選舉分析資料'));
           return;
         }
-
-        const rows: any[] = response?.candidates || response?.data || (Array.isArray(response) ? response : []);
-        const byName = new Map(rows.map(candidate => [candidate.name ?? candidate.candidate_name, candidate]));
-        const byId = new Map(rows.map(candidate => [candidate.id, candidate]));
-
-        this.allCandidatesWithStats = configuredCandidates.map((candidate: any) => {
-          const stats = byName.get(candidate.name) ?? byId.get(candidate.id);
-          const positive = stats?.positive ?? stats?.positive_count ?? stats?.support_count ?? 0;
-          const negative = stats?.negative ?? stats?.negative_count ?? stats?.oppose_count ?? 0;
-          const sentimentTotal = positive + negative;
-
-          return {
-            ...candidate,
-            ...stats,
-            name: candidate.name,
-            id: candidate.id,
-            party: candidate.party,
-            city: candidate.city,
-            photo: candidate.photo,
-            color: this.getPartyColor(candidate.party),
-            positive,
-            negative,
-            positive_rate: stats?.positive_rate ?? (sentimentTotal ? Math.round(positive / sentimentTotal * 1000) / 10 : 0),
-            platform_breakdown: stats?.platform_breakdown ?? stats?.platforms ?? {
-              fb: stats?.fb ?? 0, threads: stats?.threads ?? 0, youtube: stats?.youtube ?? 0, ptt: stats?.ptt ?? 0
-            },
-            time_series_stats: stats?.time_series_stats ?? { stats_points: stats?.time_series ?? stats?.stats_points ?? [] },
-            visible: previousByName.get(candidate.name)?.visible ?? true
-          };
-        });
-
-        const county = this.selectedCounty;
-        this.candidates = county
-          ? this.allCandidatesWithStats.filter(candidate => this.isCountyMatch(candidate.city, county))
-          : this.allCandidatesWithStats;
-        this.totalCandidates = this.candidates.length;
-
-        if (this.selectedCandidate) {
-          const candidateId = this.selectedCandidate.id;
-          this.selectedCandidate = this.candidates.find(candidate => candidate.id === candidateId) ?? null;
+        if (this.mayoralPeriodCache.size >= this.mayoralPeriods.length) {
+          const oldest = this.mayoralPeriodCache.keys().next().value;
+          if (oldest !== undefined) this.mayoralPeriodCache.delete(oldest);
         }
-
-        this.updateCharts();
-        this.isLoading = false;
-        this.isLoadingTimeData = false;
+        this.mayoralPeriodCache.set(key, rows);
+        if (days === '365') this.mayoralAnnualData = { startDate, endDate, rows };
+        this.applyMayoralPeriod(rows);
       },
-      error: (error: unknown) => {
-        console.error('載入縣市長選舉分析失敗:', error);
-        this.mayoralDataUnavailable = true;
-        this.isLoading = false;
-        this.isLoadingTimeData = false;
-      }
+      error: useSavedTrend
     });
+  }
+
+  private applyMayoralPeriod(rows: any[], usingSavedTrend = false): void {
+    this.mayoralUsingSavedTrend = usingSavedTrend;
+    const configuredCandidates = this.election.candidates;
+    const previousByName = new Map(this.allCandidatesWithStats.map(candidate => [candidate.name, candidate]));
+    const byName = new Map(rows.map(candidate => [candidate.name ?? candidate.candidate_name, candidate]));
+    const byId = new Map(rows.map(candidate => [candidate.id, candidate]));
+
+    this.allCandidatesWithStats = configuredCandidates.map((candidate: any) => {
+      const stats = byName.get(candidate.name) ?? byId.get(candidate.id);
+      const points = (stats?.time_series_stats?.stats_points ?? stats?.time_series ?? stats?.stats_points ?? []) as MayoralTrendPoint[];
+      const period = summarizeMayoralPeriod(points, this.startDate, this.endDate);
+      const { positive, negative } = period;
+      const mayoralPeriodBreakdownAvailable = !usingSavedTrend
+        && (!stats || (stats.total != null && stats.total === period.total));
+      const sentimentTotal = positive + negative;
+
+      return {
+        ...candidate,
+        ...stats,
+        name: candidate.name,
+        id: candidate.id,
+        party: candidate.party,
+        city: candidate.city,
+        photo: candidate.photo,
+        color: this.getPartyColor(candidate.party),
+        total: period.total,
+        mayoralPeriodBreakdownAvailable,
+        positive,
+        negative,
+        neutral: Math.max(0, period.total - sentimentTotal),
+        positive_rate: sentimentTotal ? Math.round(positive / sentimentTotal * 1000) / 10 : 0,
+        platform_breakdown: stats?.platform_breakdown ?? stats?.platforms ?? {
+          fb: stats?.fb ?? 0, threads: stats?.threads ?? 0, youtube: stats?.youtube ?? 0, ptt: stats?.ptt ?? 0
+        },
+        time_series_stats: { ...stats?.time_series_stats, stats_points: period.points },
+        visible: previousByName.get(candidate.name)?.visible ?? true
+      };
+    });
+
+    const county = this.selectedCounty;
+    this.candidates = county
+      ? this.allCandidatesWithStats.filter(candidate => this.isCountyMatch(candidate.city, county))
+      : this.allCandidatesWithStats;
+    this.totalCandidates = this.candidates.length;
+
+    if (this.selectedCandidate) {
+      const candidateId = this.selectedCandidate.id;
+      this.selectedCandidate = this.candidates.find(candidate => candidate.id === candidateId) ?? null;
+    }
+
+    this.updateCharts();
+    this.isLoading = false;
+    this.isLoadingTimeData = false;
   }
 
   // 【黨主席版（學長）】
@@ -2316,7 +2366,16 @@ export class ElectionAnalysisComponent implements OnInit {
 
   // 根據時間範圍更新日期範圍 - 使用選舉的 end_date
   private updateDateRangeForPeriod(period: string): void {
-    if (this.isLocalElection || !this.election || !this.election.end_date) {
+    if (this.isLocalElection) {
+      const today = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      this.endDate = today.toISOString().slice(0, 10);
+      const days = this.mayoralPeriods.find(option => option.value === period)?.days ?? 365;
+      today.setUTCDate(today.getUTCDate() - days + 1);
+      this.startDate = today.toISOString().slice(0, 10);
+      return;
+    }
+
+    if (!this.election || !this.election.end_date) {
       const today = new Date();
       this.endDate = today.toISOString().split('T')[0];
     } else {

@@ -29,6 +29,32 @@ export function mayoralDailyCounts(points: readonly MayoralTrendPoint[]): Map<st
   return counts;
 }
 
+export function summarizeMayoralPeriod(points: readonly MayoralTrendPoint[], startDate: string, endDate: string) {
+  const byDate = new Map(points.map(point => [point.date, point]));
+  let total = 0;
+  let positive = 0;
+  let negative = 0;
+  let previousPositive = 0;
+  let previousNegative = 0;
+  const periodPoints: MayoralTrendPoint[] = [];
+
+  for (const [date, count] of mayoralDailyCounts(points)) {
+    if (date > endDate) break;
+    const point = byDate.get(date)!;
+    const nextPositive = point.positive ?? point.sentiment_counts?.['positive'] ?? previousPositive;
+    const nextNegative = point.negative ?? point.sentiment_counts?.['negative'] ?? previousNegative;
+    if (date >= startDate) {
+      total += count;
+      positive += Math.max(0, nextPositive - previousPositive);
+      negative += Math.max(0, nextNegative - previousNegative);
+      periodPoints.push({ date, daily_comments: count, total_count: total, positive, negative });
+    }
+    previousPositive = nextPositive;
+    previousNegative = nextNegative;
+  }
+  return { total, positive, negative, points: periodPoints };
+}
+
 export const MAYORAL_ELECTION_MARK_COLOR = '#fda4a4';
 export const MAYORAL_PEAK_MARK_COLOR = '#fbbf67';
 
