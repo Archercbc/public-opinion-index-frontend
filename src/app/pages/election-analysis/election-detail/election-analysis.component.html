@@ -49,6 +49,15 @@
     <button type="button" class="btn-back" (click)="retryMayoralData()">重新載入</button>
   </div>
 
+  <div *ngIf="isLocalElection && !mayoralDataUnavailable && !isLoadingTimeData && mayoralPeriodBreakdownUnavailable"
+       class="mayoral-status" role="status">
+    <div>
+      <strong>{{ mayoralUsingSavedTrend ? '已顯示先前載入的留言資料' : '本期間的支持與平台明細暫缺' }}</strong>
+      <p *ngIf="mayoralUsingSavedTrend">留言與趨勢已按所選日期計算。支持與平台明細待重新取得。</p>
+    </div>
+    <button *ngIf="mayoralUsingSavedTrend" type="button" class="btn-back" (click)="retryMayoralData()">重試明細</button>
+  </div>
+
   <ng-container *ngIf="!isLoading && election">
     <header *ngIf="!isLocalElection" class="ops-subject hud-panel">
       <span class="hud-corner tl" aria-hidden="true"></span>
@@ -311,8 +320,8 @@
                   </button>
                 </div>
                 <dl class="mayoral-candidate-metrics">
-                  <div><dt>支持聲量</dt><dd>{{ mayoralDataUnavailable ? '—' : ((candidate.support_count ?? 0) | number) }}</dd></div>
-                  <div><dt>網路支持占比</dt><dd>{{ mayoralDataUnavailable ? '—' : getSupportPercentage(candidate) + '%' }}</dd></div>
+                  <div><dt>支持聲量</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable || mayoralPeriodBreakdownUnavailable ? '—' : ((candidate.support_count ?? 0) | number) }}</dd></div>
+                  <div><dt>網路支持占比</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable || mayoralPeriodBreakdownUnavailable ? '—' : getSupportPercentage(candidate) + '%' }}</dd></div>
                 </dl>
                 <button type="button" class="btn-back mayoral-add-comparison"
                         [attr.aria-label]="'並排比較 ' + candidate.name"
@@ -410,7 +419,7 @@
                   <tr><th scope="row">留言總數</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ mayoralCandidateCommentTotal(candidate) | number }}</td></tr>
                   <tr><th scope="row">正面留言</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ (candidate.positive ?? 0) | number }}</td></tr>
                   <tr><th scope="row">負面留言</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ (candidate.negative ?? 0) | number }}</td></tr>
-                  <tr><th scope="row">網路支持占比</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ getSupportPercentage(candidate) }}%</td></tr>
+                  <tr><th scope="row">網路支持占比</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ mayoralPeriodBreakdownUnavailable ? '—' : getSupportPercentage(candidate) + '%' }}</td></tr>
                 </tbody>
                 <tbody>
                   <tr class="mayoral-platform-divider"><th scope="rowgroup" [attr.colspan]="mayoralComparisonIds.length + 1">各平台留言數</th></tr>
@@ -460,7 +469,7 @@
         </div>
       </section>
 
-      <section class="hud-panel" aria-labelledby="mayoral-stance-heading">
+      <section *ngIf="!isLoadingTimeData && !mayoralPeriodBreakdownUnavailable" class="hud-panel" aria-labelledby="mayoral-stance-heading">
         <div class="mayoral-panel-heading">
           <h2 id="mayoral-stance-heading">{{ selectedCountyName }}留言立場</h2>
           <p>依資料中辨識出的網路支持立場統計。</p>
@@ -589,7 +598,7 @@
           </button>
         </div>
         <div class="panel-body panel-body--sm">
-          <p *ngIf="isLocalElection && !isLoadingTimeData && !lineChartData.datasets.length" class="mayoral-empty" role="status">目前沒有可顯示的趨勢資料。</p>
+          <p *ngIf="isLocalElection && !isLoadingTimeData && !lineChartData.datasets.length" class="mayoral-empty" role="status">這段期間沒有收錄{{ mayoralTrendScope }}的留言。</p>
           <div *ngIf="!isLoadingTimeData && (!isLocalElection || lineChartData.datasets.length)" class="chart-stage chart-stage--line">
             <canvas *ngIf="isLocalElection; else chairmanLineChart" #mayoralLinkedLine baseChart class="mayoral-linked-canvas"
                     [data]="lineChartData" [options]="mayoralLinkedLineOptions" [plugins]="mayoralLineMarkers" [type]="'line'"
@@ -669,7 +678,7 @@
             </ng-template>
           </div>
           <p *ngIf="isLocalElection && !isLoadingTimeData && !hasMayoralPlatformData" class="mayoral-empty" role="status">
-            目前沒有可顯示的平台聲量資料。
+            {{ mayoralPeriodBreakdownUnavailable ? '這段期間沒有可核對的平台明細。' : '這段期間沒有平台聲量資料。' }}
           </p>
           <div *ngIf="isLoadingTimeData" class="loading-placeholder">
             <div class="spinner-border text-primary"></div>
