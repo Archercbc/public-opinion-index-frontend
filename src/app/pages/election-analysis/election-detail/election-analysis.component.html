@@ -49,13 +49,13 @@
     <button type="button" class="btn-back" (click)="retryMayoralData()">重新載入</button>
   </div>
 
-  <div *ngIf="isLocalElection && !mayoralDataUnavailable && !isLoadingTimeData && mayoralPeriodBreakdownUnavailable"
+  <div *ngIf="isLocalElection && !mayoralDataUnavailable && !isLoadingTimeData && mayoralUsingSavedTrend"
        class="mayoral-status" role="status">
     <div>
-      <strong>{{ mayoralUsingSavedTrend ? '已顯示先前載入的留言資料' : '本期間的支持與平台明細暫缺' }}</strong>
-      <p *ngIf="mayoralUsingSavedTrend">留言與趨勢已按所選日期計算。支持與平台明細待重新取得。</p>
+      <strong>已顯示先前載入的留言資料</strong>
+      <p>留言總數、情緒與趨勢已按所選日期計算。</p>
     </div>
-    <button *ngIf="mayoralUsingSavedTrend" type="button" class="btn-back" (click)="retryMayoralData()">重試明細</button>
+    <button type="button" class="btn-back" (click)="retryMayoralData()">重試更新</button>
   </div>
 
   <ng-container *ngIf="!isLoading && election">
@@ -296,6 +296,9 @@
         <div class="panel-body panel-body--sm">
           <!-- 黨主席版才顯示的操作提示，維持學長原本行為 -->
           <p class="hint" *ngIf="!isLocalElection">點選姓名可鎖定其趨勢；右側開關控制圖表可見性</p>
+          <p class="hint" *ngIf="isLocalElection && !isLoadingTimeData && !mayoralDataUnavailable && mayoralUsesOverallBreakdown">
+            支持聲量與網路支持占比採整體彙總。
+          </p>
 
           <div class="candidates-grid" *ngIf="candidates.length > 0">
 
@@ -321,8 +324,11 @@
                   </button>
                 </div>
                 <dl class="mayoral-candidate-metrics">
-                  <div><dt>支持聲量</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable || mayoralPeriodBreakdownUnavailable ? '—' : ((candidate.support_count ?? 0) | number) }}</dd></div>
-                  <div><dt>網路支持占比</dt><dd>{{ isLoadingTimeData || mayoralDataUnavailable || mayoralPeriodBreakdownUnavailable ? '—' : getSupportPercentage(candidate) + '%' }}</dd></div>
+                  <div><dt>支持聲量</dt><dd>{{ isLoadingTimeData ? '—' : (getMayoralSupportCount(candidate) | number) ?? '—' }}</dd></div>
+                  <div>
+                    <dt>網路支持占比</dt>
+                    <dd>{{ !isLoadingTimeData && getMayoralSupportRate(candidate) !== null ? (getMayoralSupportRate(candidate) | number:'1.1-1') + '%' : '—' }}</dd>
+                  </div>
                 </dl>
                 <button type="button" class="btn-back mayoral-add-comparison"
                         [attr.aria-label]="'並排比較 ' + candidate.name"
@@ -403,7 +409,7 @@
             <p *ngIf="mayoralComparisonIds.length === 3" class="mayoral-scroll-tip">窄螢幕上可左右滑動表格。</p>
             <div class="mayoral-compare-scroll" tabindex="0" role="region" aria-label="候選人數據比較表，可橫向捲動">
               <table class="mayoral-compare-table">
-                <caption class="mayoral-visually-hidden">{{ selectedCountyName }}候選人於同一期間的網路留言統計</caption>
+                <caption class="mayoral-visually-hidden">{{ selectedCountyName }}候選人網路留言比較</caption>
                 <thead>
                   <tr>
                     <th scope="col">指標</th>
@@ -417,13 +423,18 @@
                   </tr>
                 </thead>
                 <tbody>
+                  <tr class="mayoral-platform-divider"><th scope="rowgroup" [attr.colspan]="mayoralComparisonIds.length + 1">所選期間留言</th></tr>
                   <tr><th scope="row">留言總數</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ mayoralCandidateCommentTotal(candidate) | number }}</td></tr>
                   <tr><th scope="row">正面留言</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ (candidate.positive ?? 0) | number }}</td></tr>
                   <tr><th scope="row">負面留言</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ (candidate.negative ?? 0) | number }}</td></tr>
-                  <tr><th scope="row">網路支持占比</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ mayoralPeriodBreakdownUnavailable ? '—' : getSupportPercentage(candidate) + '%' }}</td></tr>
                 </tbody>
                 <tbody>
-                  <tr class="mayoral-platform-divider"><th scope="rowgroup" [attr.colspan]="mayoralComparisonIds.length + 1">各平台留言數</th></tr>
+                  <tr class="mayoral-platform-divider"><th scope="rowgroup" [attr.colspan]="mayoralComparisonIds.length + 1">網路支持 · {{ mayoralUsesOverallBreakdown ? '整體彙總' : '所選期間' }}</th></tr>
+                  <tr><th scope="row">支持聲量</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ (getMayoralSupportCount(candidate) | number) ?? '—' }}</td></tr>
+                  <tr><th scope="row">網路支持占比</th><td *ngFor="let candidate of mayoralComparedCandidates">{{ getMayoralSupportRate(candidate) !== null ? (getMayoralSupportRate(candidate) | number:'1.1-1') + '%' : '—' }}</td></tr>
+                </tbody>
+                <tbody>
+                  <tr class="mayoral-platform-divider"><th scope="rowgroup" [attr.colspan]="mayoralComparisonIds.length + 1">各平台留言數 · {{ mayoralUsesOverallBreakdown ? '整體彙總' : '所選期間' }}</th></tr>
                   <tr *ngFor="let platform of mayoralComparisonPlatforms">
                     <th scope="row">{{ platform.label }}</th>
                     <td *ngFor="let candidate of mayoralComparedCandidates">{{ (mayoralPlatformCommentTotal(candidate, platform.id) | number) ?? '—' }}</td>
@@ -470,14 +481,14 @@
         </div>
       </section>
 
-      <section *ngIf="!isLoadingTimeData && !mayoralPeriodBreakdownUnavailable" class="hud-panel" aria-labelledby="mayoral-stance-heading">
+      <section *ngIf="!isLoadingTimeData && getCurrentCountyBreakdown().length" class="hud-panel" aria-labelledby="mayoral-stance-heading">
         <div class="mayoral-panel-heading">
           <h2 id="mayoral-stance-heading">{{ selectedCountyName }}留言立場</h2>
-          <p>依資料中辨識出的網路支持立場統計。</p>
+          <p>{{ mayoralUsesOverallBreakdown ? '整體彙總' : '所選期間' }}中各候選人的支持聲量與其他立場。</p>
         </div>
         <div class="mayoral-stance">
           <div class="mayoral-donut" [style.background]="getCountyConicGradientStyle()">
-            <div><strong>{{ getSupportPercentage(selectedCandidate) }}%</strong><span>網路支持占比</span></div>
+            <div><strong>{{ getMayoralCountyStanceShare() | number:'1.1-1' }}%</strong><span>占縣市立場留言</span></div>
           </div>
           <ul class="mayoral-stance-list">
             <li *ngFor="let item of getCurrentCountyBreakdown()">
@@ -647,7 +658,7 @@
 
         <div class="panel-head panel-head--sm">
           <i class="cil-chart-bar" aria-hidden="true"></i>
-          <span>{{ !isLocalElection ? '網友數比較分析' : currentView === 'candidate' ? '各平台情緒聲量' : currentView === 'map' ? '各平台支持網友數 · 全台前 10' : '各平台支持網友數' }}</span>
+          <span>{{ !isLocalElection ? '網友數比較分析' : currentView === 'candidate' ? '各平台情緒聲量' : currentView === 'map' ? '各平台支持網友數 · 全台前 10' : '各平台支持網友數' }}<ng-container *ngIf="isLocalElection && mayoralUsesOverallBreakdown"> · 整體彙總</ng-container></span>
           <span class="panel-code">SIG-BAR</span>
         </div>
 
@@ -679,7 +690,7 @@
             </ng-template>
           </div>
           <p *ngIf="isLocalElection && !isLoadingTimeData && !hasMayoralPlatformData" class="mayoral-empty" role="status">
-            {{ mayoralPeriodBreakdownUnavailable ? '這段期間沒有可核對的平台明細。' : '這段期間沒有平台聲量資料。' }}
+            {{ mayoralUsesOverallBreakdown ? '目前沒有可顯示的整體平台聲量。' : '這段期間沒有可顯示的平台聲量。' }}
           </p>
           <div *ngIf="isLoadingTimeData" class="loading-placeholder">
             <div class="spinner-border text-primary"></div>
