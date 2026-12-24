@@ -199,8 +199,8 @@ export class ElectionAnalysisComponent implements OnInit {
     maintainAspectRatio: false,
     plugins: { legend: { display: false }, tooltip: { enabled: false } },
     scales: {
-      x: { ticks: { color: '#a9bbc3', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 }, grid: { display: false } },
-      y: { beginAtZero: true, ticks: { color: '#a9bbc3', precision: 0 }, grid: { color: 'rgba(169, 187, 195, 0.15)' } }
+      x: { ticks: { color: '#a9bbc3', font: { size: 13 }, autoSkip: true, maxTicksLimit: 9, maxRotation: 0 }, grid: { display: false } },
+      y: { beginAtZero: true, ticks: { color: '#a9bbc3', font: { size: 13 }, precision: 0 }, grid: { color: 'rgba(169, 187, 195, 0.15)' } }
     }
   };
 
@@ -916,7 +916,7 @@ export class ElectionAnalysisComponent implements OnInit {
             boxHeight: 8,
             color: '#94a3b8',
             font: {
-              size: 11
+              size: this.isLocalElection ? 14 : 11
             }
           },
           maxWidth: 800,
@@ -1090,7 +1090,7 @@ export class ElectionAnalysisComponent implements OnInit {
             text: '時間',
             color: '#94a3b8',
             font: {
-              size: 12,
+              size: this.isLocalElection ? 14 : 12,
               weight: 'bold' as const
             },
             padding: {
@@ -1101,10 +1101,10 @@ export class ElectionAnalysisComponent implements OnInit {
           ticks: {
             color: '#94a3b8',
             font: {
-              size: 10
+              size: this.isLocalElection ? 13 : 10
             },
             maxTicksLimit: this.dynamicChartOptions.maxTicksLimit,
-            autoSkip: this.dynamicChartOptions.autoSkip,
+            autoSkip: this.isLocalElection || this.dynamicChartOptions.autoSkip,
             maxRotation: this.dynamicChartOptions.maxRotation,
             minRotation: 0,
             padding: 8
@@ -1123,7 +1123,7 @@ export class ElectionAnalysisComponent implements OnInit {
             text: this.isLocalElection ? '累計留言數' : '累計評論總網友數',
             color: '#94a3b8',
             font: {
-              size: 12,
+              size: this.isLocalElection ? 14 : 12,
               weight: 'bold' as const
             },
             padding: {
@@ -1134,7 +1134,7 @@ export class ElectionAnalysisComponent implements OnInit {
           ticks: {
             color: '#94a3b8',
             font: {
-              size: 10
+              size: this.isLocalElection ? 13 : 10
             },
             maxTicksLimit: 8,
             padding: 8,
@@ -1291,14 +1291,27 @@ export class ElectionAnalysisComponent implements OnInit {
       }
 
       if (this.isLocalElection) {
-        this.mayoralBarOptions = { ...this.barChartOptions, animation: false };
-        const scales = this.barChartOptions.scales;
+        const { scales, plugins } = this.barChartOptions;
+        const legend = plugins?.legend;
+        const x = {
+          ...scales?.['x'],
+          ticks: { color: '#a9bbc3', font: { size: 13 } },
+          title: { display: true, text: '候選人', color: '#a9bbc3', font: { size: 14, weight: 'bold' as const } }
+        };
+        const y = {
+          ...scales?.['y'],
+          ticks: { color: '#a9bbc3', font: { size: 13 } },
+          title: { ...x.title, text: '數量' }
+        };
+        this.mayoralBarOptions = {
+          ...this.barChartOptions,
+          animation: false,
+          plugins: { ...plugins, legend: { ...legend, labels: { ...legend?.labels, font: { size: 14 } } } },
+          scales: { x, y }
+        };
         this.mayoralCandidateBarOptions = {
           ...this.mayoralBarOptions,
-          scales: {
-            x: { ...scales?.['x'], title: { display: true, text: '平台', color: '#94a3b8' } },
-            y: { ...scales?.['y'], title: { display: true, text: '留言數', color: '#94a3b8' } }
-          }
+          scales: { x: { ...x, title: { ...x.title, text: '平台' } }, y: { ...y, title: { ...y.title, text: '留言數' } } }
         };
       }
 

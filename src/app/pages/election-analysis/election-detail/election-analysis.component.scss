@@ -571,6 +571,9 @@
   padding: clamp(0.9rem, 1.9vw, 2rem) clamp(0.85rem, 2vw, 3.25rem) 3rem;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", system-ui, sans-serif;
 
+  font-size: 1.0625rem;
+  line-height: 1.55;
+
   &, * { box-sizing: border-box; }
 
   :is(button, input, [role="button"]):focus-visible {
@@ -621,7 +624,7 @@
       background: rgba(224, 249, 247, 0.045);
       color: var(--ops-text);
       font: inherit;
-      font-size: 0.85rem;
+      font-size: 0.96rem;
       cursor: pointer;
     }
     button:hover { background: rgba(94, 234, 212, 0.13); color: var(--ops-teal); }
@@ -633,18 +636,18 @@
     align-items: center;
     gap: 0.85rem;
   }
-  .mayoral-eyebrow { margin: 0 0 0.55rem; font-size: 0.82rem; font-weight: 650; color: var(--ops-teal); }
+  .mayoral-eyebrow { margin: 0 0 0.55rem; font-size: 0.93rem; font-weight: 650; color: var(--ops-teal); }
   .mayoral-hero h1 {
     margin: 0;
     color: #f4fbfa;
-    font-size: clamp(1.9rem, 3.1vw, 3.55rem);
+    font-size: clamp(2rem, 3.2vw, 3.7rem);
     line-height: 1.12;
     font-weight: 750;
     letter-spacing: -0.035em;
     scroll-margin-top: calc(var(--poi-header-h) + 1rem);
   }
   .mayoral-hero h1:focus { outline: none; }
-  .mayoral-lead { max-width: 38rem; color: #c3d3d8; margin: 0.8rem 0 0; font-size: clamp(0.94rem, 1.6vw, 1.07rem); line-height: 1.7; }
+  .mayoral-lead { max-width: 38rem; color: #c3d3d8; margin: 0.8rem 0 0; font-size: clamp(1.03rem, 1.6vw, 1.17rem); line-height: 1.7; }
 
   .mayoral-status {
     display: flex;
@@ -658,7 +661,7 @@
     border: 1px solid var(--mayoral-border);
     border-radius: 18px;
 
-    p { margin: 0.25rem 0 0; color: var(--mayoral-muted); font-size: 0.88rem; }
+    p { margin: 0.25rem 0 0; color: var(--mayoral-muted); font-size: 1rem; }
   }
 
   > .mayoral-section-nav {
@@ -689,7 +692,7 @@
       background: transparent;
       color: var(--ops-text);
       font: inherit;
-      font-size: 0.88rem;
+      font-size: 1rem;
       font-weight: 640;
       cursor: pointer;
     }
@@ -718,8 +721,8 @@
     border-bottom: 1px solid var(--mayoral-border);
 
     h2, p { margin: 0; }
-    h2 { font-size: 1rem; font-weight: 700; }
-    p { color: var(--mayoral-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+    h2 { font-size: 1.12rem; font-weight: 700; }
+    p { color: var(--mayoral-muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   }
 
   .mayoral-metrics {
@@ -729,7 +732,7 @@
 
     div { padding: clamp(0.75rem, 1.7vw, 1.4rem) clamp(0.8rem, 2.1vw, 1.55rem); }
     div + div { border-left: 1px solid var(--mayoral-border); }
-    dt { display: flex; align-items: center; gap: 0.4rem; color: var(--mayoral-muted); font-size: clamp(0.78rem, 1.4vw, 0.94rem); }
+    dt { display: flex; align-items: center; gap: 0.4rem; color: var(--mayoral-muted); font-size: clamp(0.9rem, 1.4vw, 1rem); }
     dd {
       color: var(--ops-text);
       margin: 0.3rem 0 0;
@@ -758,8 +761,8 @@
     padding: 1.2rem clamp(1rem, 2.6vw, 1.65rem) 0.9rem;
 
     h2, p { margin: 0; }
-    h2 { color: var(--ops-text); font-weight: 720; font-size: clamp(1.03rem, 2vw, 1.3rem); }
-    p { margin: 0.45rem 0 0; color: var(--mayoral-muted); font-size: 0.86rem; line-height: 1.5; }
+    h2 { color: var(--ops-text); font-weight: 720; font-size: clamp(1.12rem, 2vw, 1.38rem); }
+    p { margin: 0.45rem 0 0; color: var(--mayoral-muted); font-size: 0.98rem; line-height: 1.5; }
   }
 
   .county-path {
@@ -855,12 +858,12 @@
     padding: 0.7rem 0.6rem;
     cursor: pointer;
 
-    span { color: var(--mayoral-muted); font-size: 0.82rem; }
+    span { color: var(--mayoral-muted); font-size: 0.93rem; }
     i { color: var(--ops-teal); font-size: 0.72rem; }
     &:hover { background: rgba(94, 234, 212, 0.07); }
     &:focus-visible { outline-offset: -2px; border-radius: 8px; }
   }
-  .mayoral-empty { color: var(--mayoral-muted); margin: 0 1.25rem 1.35rem; font-size: 0.9rem; }
+  .mayoral-empty { color: var(--mayoral-muted); margin: 0 1.25rem 1.35rem; font-size: 1rem; }
 
   .panel-head--sm {
     padding: 1rem clamp(0.95rem, 2.25vw, 1.5rem);
@@ -871,7 +874,7 @@
   }
 
   .panel-body--sm { padding: clamp(0.8rem, 1.9vw, 1.4rem); }
-  .mayoral-panel-title { color: var(--ops-text); margin: 0; font-size: 1.05rem; font-weight: 720; }
+  .mayoral-panel-title { color: var(--ops-text); margin: 0; font-size: 1.15rem; font-weight: 720; }
   .candidates-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 0.85rem; }
   .mayoral-candidate {
     border: 1px solid var(--mayoral-border);
@@ -897,8 +900,8 @@
     font: inherit;
     cursor: pointer;
     strong, small { display: block; overflow-wrap: anywhere; }
-    strong { font-size: 0.96rem; }
-    small { color: var(--mayoral-muted); margin-top: 0.15rem; font-size: 0.75rem; }
+    strong { font-size: 1.08rem; }
+    small { color: var(--mayoral-muted); margin-top: 0.15rem; font-size: 0.875rem; }
     i { color: var(--ops-teal); font-size: 0.72rem; }
   }
   .mayoral-avatar {
@@ -932,7 +935,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
     margin: 0.85rem 0 0;
-    dt { color: var(--mayoral-muted); font-size: 0.76rem; }
+    dt { color: var(--mayoral-muted); font-size: 0.875rem; }
     dd { margin: 0.25rem 0 0; font-weight: 720; font-variant-numeric: tabular-nums; }
   }
 
@@ -950,7 +953,7 @@
     gap: 0.65rem;
     margin: 1.1rem 1.25rem 0.55rem;
     color: var(--mayoral-muted);
-    font-size: 0.84rem;
+    font-size: 0.95rem;
   }
   .mayoral-meter {
     height: 7px;
@@ -997,7 +1000,7 @@
     gap: 0.46rem;
     margin: 0;
     padding: 0;
-    font-size: 0.78rem;
+    font-size: 0.9rem;
     li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; overflow-wrap: anywhere; }
   }
   .mayoral-stance-dot { display: block; border-radius: 50%; border: 1px solid rgba(220, 244, 246, 0.3); width: 9px; height: 9px; }
@@ -1006,7 +1009,7 @@
     justify-content: space-between;
     padding: 1rem clamp(0.9rem, 2.25vw, 1.45rem);
   }
-  .mayoral-period { margin: 0.35rem 0 0; color: var(--mayoral-muted); font-size: 0.8rem; }
+  .mayoral-period { margin: 0.35rem 0 0; color: var(--mayoral-muted); font-size: 0.9rem; }
   .mayoral-periods {
     display: flex;
     flex-wrap: wrap;
@@ -1023,7 +1026,7 @@
       border-radius: 9px;
       color: var(--mayoral-muted);
       font: inherit;
-      font-size: 0.84rem;
+      font-size: 0.95rem;
       background: transparent;
       cursor: pointer;
     }
@@ -1128,7 +1131,7 @@
       border-radius: 11px;
       padding: 0.4rem 0.63rem;
       font: inherit;
-      font-size: 0.81rem;
+      font-size: 0.93rem;
       cursor: pointer;
     }
     button:hover { border-color: var(--ops-teal); }
@@ -1151,7 +1154,7 @@
     border-top: 1px solid var(--mayoral-border);
     padding: 0.85rem 0;
     color: var(--mayoral-muted);
-    font-size: 0.82rem;
+    font-size: 0.93rem;
 
     ul, li { display: flex; flex-wrap: wrap; align-items: center; }
     ul { list-style: none; margin: 0; padding: 0; gap: 0.4rem 0.9rem; }
@@ -1170,9 +1173,9 @@
     border-bottom: 1px solid var(--mayoral-border);
     padding: clamp(1rem, 2.6vw, 1.65rem);
 
-    h2, h3 { margin: 0; color: var(--ops-text); font-size: clamp(1.12rem, 2vw, 1.43rem); }
-    p { margin: 0.45rem 0 0; color: var(--mayoral-muted); line-height: 1.55; font-size: 0.88rem; }
-    a { display: inline-flex; align-items: center; gap: 0.46rem; color: var(--ops-teal); font-size: 0.85rem; }
+    h2, h3 { margin: 0; color: var(--ops-text); font-size: clamp(1.22rem, 2vw, 1.5rem); }
+    p { margin: 0.45rem 0 0; color: var(--mayoral-muted); line-height: 1.55; font-size: 1rem; }
+    a { display: inline-flex; align-items: center; gap: 0.46rem; color: var(--ops-teal); font-size: 0.96rem; }
     a:focus-visible { outline: 2px solid var(--ops-teal); outline-offset: 4px; }
   }
 
@@ -1188,7 +1191,7 @@
     margin: 0 auto;
     color: var(--ops-text);
     text-align: left;
-    font-size: clamp(0.74rem, 1.4vw, 0.95rem);
+    font-size: clamp(0.84rem, 1.4vw, 1.05rem);
 
     th, td { padding: clamp(0.58rem, 1.5vw, 0.9rem) clamp(0.3rem, 1.4vw, 0.85rem); }
     td, tbody th { border-bottom: 1px solid var(--mayoral-border); }
@@ -1238,7 +1241,7 @@
     border: 1px solid var(--mayoral-border);
     border-radius: 9px;
     font: inherit;
-    font-size: 0.9rem;
+    font-size: 1rem;
     cursor: pointer;
   }
 
@@ -1251,8 +1254,8 @@
   }
 
   .mayoral-linked-header {
-    h3 { margin: 0; font-size: clamp(1.1rem, 2vw, 1.38rem); }
-    p { margin: 0.3rem 0 0; color: var(--mayoral-muted); font-size: 0.84rem; line-height: 1.5; }
+    h3 { margin: 0; font-size: clamp(1.22rem, 2vw, 1.48rem); }
+    p { margin: 0.3rem 0 0; color: var(--mayoral-muted); font-size: 0.95rem; line-height: 1.5; }
   }
 
   .mayoral-linked-values {
@@ -1270,11 +1273,11 @@
       background: var(--mayoral-inset);
     }
 
-    dt { color: var(--mayoral-muted); font-size: 0.8rem; font-weight: 550; }
+    dt { color: var(--mayoral-muted); font-size: 0.9rem; font-weight: 550; }
     dd {
       margin: 0.3rem 0 0;
       color: var(--ops-text);
-      font-size: clamp(1.04rem, 2vw, 1.55rem);
+      font-size: clamp(1.12rem, 2.15vw, 1.65rem);
       font-weight: 740;
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
@@ -1332,7 +1335,7 @@
   .mayoral-trend-breakdown {
     grid-column: 1 / -1;
     border-top: 1px solid var(--mayoral-border);
-    font-size: 0.88rem;
+    font-size: 1rem;
 
     summary { padding: 0.8rem 0 0.1rem; cursor: pointer; color: var(--ops-teal); }
     table { width: 100%; margin-top: 0.65rem; font-variant-numeric: tabular-nums; }
@@ -1360,7 +1363,7 @@
     background: var(--mayoral-inset);
     color: var(--ops-text);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     line-height: 1.35;
     cursor: pointer;
 
@@ -1378,10 +1381,10 @@
     flex-wrap: wrap;
     gap: 0.25rem 0.55rem;
     color: var(--mayoral-muted);
-    font-size: 0.83rem;
+    font-size: 0.95rem;
     font-variant-numeric: tabular-nums;
 
-    strong { color: var(--ops-teal); font-size: 0.94rem; }
+    strong { color: var(--ops-teal); font-size: 1.06rem; }
   }
 
   .mayoral-linked-canvas { touch-action: pan-y; }
@@ -1415,6 +1418,7 @@
   }
 
   @media (max-width: 370px) {
+    .mayoral-results-table th, .mayoral-results-table td { padding-inline: 0.25rem; }
     .mayoral-islands button { grid-template-columns: auto 1fr; }
     .mayoral-islands i { display: none; }
   }
@@ -1429,11 +1433,11 @@
     h2, h3, p { margin: 0; }
     h2 { font-size: 1rem; color: var(--mayoral-muted); font-weight: 650; }
     h3 { font-size: clamp(1.25rem, 1.4vw, 1.75rem); }
-    .mayoral-preview-count { color: var(--mayoral-muted); font-size: 0.8rem; text-align: right; }
+    .mayoral-preview-count { color: var(--mayoral-muted); font-size: 0.9rem; text-align: right; }
 
     dl { display: grid; gap: 0.65rem; margin: 0; }
     dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.5rem; }
-    dt { color: var(--mayoral-muted); font-size: 0.84rem; }
+    dt { color: var(--mayoral-muted); font-size: 0.95rem; }
     dd { margin: 0; font-weight: 720; font-variant-numeric: tabular-nums; }
 
     .mayoral-preview-winner {
@@ -1445,7 +1449,7 @@
       border-top: 1px solid var(--mayoral-border);
       padding-top: 0.85rem;
       color: var(--mayoral-muted);
-      font-size: 0.82rem;
+      font-size: 0.93rem;
     }
 
     .mayoral-preview-winner strong { color: var(--ops-text); }
@@ -1497,7 +1501,7 @@
       padding: 0.65rem clamp(0.65rem, 1.35vw, 1rem);
     }
 
-    dt { color: var(--mayoral-muted); font-size: 0.78rem; font-weight: 600; }
+    dt { color: var(--mayoral-muted); font-size: 0.9rem; font-weight: 600; }
     dd { margin: 0; color: var(--ops-text); font-weight: 680; font-variant-numeric: tabular-nums; }
   }
 
@@ -1571,7 +1575,7 @@
         min-height: 50px;
         padding-inline: 0.1rem;
         gap: 0.25rem;
-        font-size: 0.75rem;
+        font-size: clamp(0.79rem, 3.5vw, 0.875rem);
         white-space: nowrap;
       }
     }
@@ -1608,7 +1612,7 @@
   .mayoral-preview-select {
     display: grid;
     gap: 0.4rem;
-    font-size: 0.85rem;
+    font-size: 0.96rem;
     color: var(--mayoral-muted);
 
     select {
@@ -1627,11 +1631,11 @@
     select:focus-visible { outline: 2px solid var(--ops-teal); outline-offset: 3px; }
   }
 
-  .mayoral-preview-locked { color: var(--mayoral-muted); font-size: 0.8rem; }
+  .mayoral-preview-locked { color: var(--mayoral-muted); font-size: 0.9rem; }
 
   .mayoral-roster-heading { display: flex; align-items: center; gap: 0.5rem; }
   .mayoral-roster-actions { margin-left: auto; }
-  .mayoral-roster-status { color: var(--mayoral-muted); font-size: 0.82rem; font-weight: 500; }
+  .mayoral-roster-status { color: var(--mayoral-muted); font-size: 0.93rem; font-weight: 500; }
   .mayoral-roster-actions .btn-back, .mayoral-add-comparison { min-height: 44px; border-radius: 999px; }
   .mayoral-add-comparison { width: 100%; margin-top: 0.8rem; }
   .mayoral-add-comparison:disabled { opacity: 0.5; cursor: default; }
@@ -1660,14 +1664,14 @@
     display: none;
     margin: 0 0 0.5rem;
     color: var(--mayoral-muted);
-    font-size: 0.76rem;
+    font-size: 0.875rem;
   }
 
   .mayoral-compare-table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: clamp(0.76rem, 1.24vw, 0.91rem);
+    font-size: clamp(0.86rem, 1.24vw, 1rem);
     font-variant-numeric: tabular-nums;
 
     :is(th, td) { padding: 0.6rem clamp(0.4rem, 1.15vw, 0.95rem); border-bottom: 1px solid var(--mayoral-border); }
