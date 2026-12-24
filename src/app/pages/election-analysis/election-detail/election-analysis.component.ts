@@ -19,6 +19,12 @@ import {
   MAYORAL_PEAK_MARK_COLOR, mayoralDailyCounts, MayoralTrendDay, MayoralTrendPoint, summarizeMayoralPeriod
 } from './mayoral-trend-sync';
 
+interface MayoralMapLeader {
+  leader: { name: string; party: string };
+  count: number;
+  percentage?: number;
+}
+
 // 自定義數據集類型
 interface CustomChartDataset {
   label: string;
@@ -121,6 +127,7 @@ export class ElectionAnalysisComponent implements OnInit {
     { party: '', label: '無黨籍／其他' }
   ];
   mayoralMapLayer: 'discussion' | 'results' = 'discussion';
+  private mayoralMapLeaders = new Map<string, MayoralMapLeader>();
   mayoralPreviewCounty = 'taipei-city';
   mayoralResultsExpanded = false;
   mayoralDailyData: ChartData<'bar'> = { labels: [], datasets: [] };
@@ -348,14 +355,11 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   getMayoralMapColor(countyId: string): string {
-    if (this.mayoralMapLayer === 'discussion' && (this.isLoadingTimeData || this.mayoralDataUnavailable || this.isMayoralCountyBreakdownUnavailable(countyId))) {
-      return '#263942';
-    }
     if (this.mayoralMapLayer === 'results') {
       const winner = MAYORAL_RESULTS[this.getCountyLabel(countyId)]?.candidates.find(candidate => candidate.elected);
       return winner ? this.getMayoralPartyColor(winner.party) : '#263942';
     }
-    const leader = this.getCountyHoverInfo(countyId, this.getCountyLabel(countyId)).leader;
+    const leader = this.mayoralMapLeaders.get(countyId)?.leader;
     return leader ? this.getMayoralPartyColor(leader.party) : '#263942';
   }
 
@@ -372,9 +376,6 @@ export class ElectionAnalysisComponent implements OnInit {
     return this.candidates.some(candidate => candidate.mayoralPeriodBreakdownAvailable === false);
   }
 
-  private isMayoralCountyBreakdownUnavailable(countyId: string): boolean {
-    return this.getCandidatesForCounty(countyId).some(candidate => candidate.mayoralPeriodBreakdownAvailable === false);
-  }
   mayoralUsingSavedTrend = false;
   private mayoralPeriodRequest = 0;
   private readonly mayoralPeriodCache = new Map<string, any[]>();
@@ -687,10 +688,8 @@ export class ElectionAnalysisComponent implements OnInit {
     if (this.mayoralMapLayer === 'results') {
       const winner = MAYORAL_RESULTS[name]?.candidates.find(candidate => candidate.elected);
       this.hoveredCounty = { name, leader: winner, percentage: winner?.pct };
-    } else if (this.isLoadingTimeData || this.mayoralDataUnavailable || this.isMayoralCountyBreakdownUnavailable(location.id)) {
-      this.hoveredCounty = { name };
     } else {
-      this.hoveredCounty = this.getCountyHoverInfo(location.id, name);
+      this.hoveredCounty = { name, ...this.mayoralMapLeaders.get(location.id) };
     }
     this.updateTooltipPos(event);
   }
@@ -730,40 +729,30 @@ export class ElectionAnalysisComponent implements OnInit {
     }
   }
 
-  private getCountyHoverInfo(countyId: string, countyName: string) {
-    const candidates = this.getCandidatesForCounty(countyId);
+  private updateMayoralMapLeaders(rows: {
+    name?: string; candidate_name?: string; id?: string; support_count?: number; area_total_stance?: number;
+  }[]): void {
+    const byName = new Map(rows.map(row => [row.name ?? row.candidate_name, row]));
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const leaders = new Map<string, MayoralMapLeader>();
 
-    if (!candidates || candidates.length === 0) {
-      return {
-        name: countyName,
-        leader: null,
-        leaderSupport: 0,
-        percentage: '0.0',
-        totalCandidates: 0
-      };
+    for (const { id, name, city, party } of this.election.candidates) {
+      const row = byName.get(name) ?? byId.get(id);
+      const count = row?.support_count;
+      if (typeof count !== 'number' || !Number.isFinite(count) || count <= (leaders.get(city)?.count ?? 0)) continue;
+
+      const total = row?.area_total_stance;
+      leaders.set(city, {
+        leader: { name, party },
+        count,
+        percentage: typeof total === 'number' && Number.isFinite(total) && total >= count
+          ? count / total * 100
+          : undefined
+      });
     }
 
-    const sorted = [...candidates].sort((a, b) =>
-      (b.support_count ?? b.positive ?? 0) - (a.support_count ?? a.positive ?? 0)
-    );
-
-    const leader = sorted[0];
-    const leaderSupport = leader.support_count ?? leader.positive ?? 0;
-
-    let totalStance = leader.area_total_stance || 0;
-    if (!totalStance) {
-      totalStance = candidates.reduce((sum, c) => sum + (c.support_count ?? c.positive ?? 0), 0);
-    }
-
-    const percentage = totalStance > 0 ? ((leaderSupport / totalStance) * 100).toFixed(1) : '0.0';
-
-    return {
-      name: countyName,
-      leader: leaderSupport > 0 ? leader : null,
-      leaderSupport: leaderSupport,
-      percentage: percentage,
-      totalCandidates: candidates.length
-    };
+    this.mayoralMapLeaders = leaders;
+    this.onCountyMouseLeave();
   }
 
   // 取得候選人在該縣市的支持/反對佔比
@@ -1381,7 +1370,10 @@ export class ElectionAnalysisComponent implements OnInit {
           if (oldest !== undefined) this.mayoralPeriodCache.delete(oldest);
         }
         this.mayoralPeriodCache.set(key, rows);
-        if (days === '365') this.mayoralAnnualData = { startDate, endDate, rows };
+        if (days === '365') {
+          this.mayoralAnnualData = { startDate, endDate, rows };
+          this.updateMayoralMapLeaders(rows);
+        }
         this.applyMayoralPeriod(rows);
       },
       error: useSavedTrend
