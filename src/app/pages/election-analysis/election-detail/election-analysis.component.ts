@@ -279,15 +279,33 @@ export class ElectionAnalysisComponent implements OnInit {
     return candidate.total ?? ((candidate.positive ?? 0) + (candidate.negative ?? 0) + (candidate.neutral ?? 0));
   }
 
+  getMayoralSupportCount(candidate: any): number | null {
+    return this.getMayoralBreakdown(candidate)?.support_count ?? null;
+  }
+
+  getMayoralSupportRate(candidate: any): number | null {
+    const summary = this.getMayoralBreakdown(candidate);
+    return summary?.support_rate ?? summary?.support_percentage ?? null;
+  }
+
   mayoralPlatformCommentTotal(candidate: any, platform: string): number | null {
-    if (this.mayoralPeriodBreakdownUnavailable) return null;
     const row = this.getMayoralPlatformBreakdown(candidate, platform);
+    if (typeof row === 'number') return row;
     return row ? row.count ?? ((row.positive ?? row.p ?? 0) + (row.negative ?? row.n ?? 0) + (row.neutral ?? 0)) : null;
   }
 
+  private getMayoralBreakdown(candidate: any) {
+    if (this.mayoralDataUnavailable) return undefined;
+    return this.mayoralPeriodBreakdownUnavailable
+      ? this.mayoralAnnualBreakdowns.get(candidate.name)
+      : candidate.mayoralPeriodBreakdown;
+  }
+
   private getMayoralPlatformBreakdown(candidate: any, platform: string) {
-    const breakdown = candidate.platform_breakdown;
-    return Array.isArray(breakdown) ? breakdown.find(row => row.platform?.toLowerCase() === platform) : breakdown?.[platform];
+    const summary = this.getMayoralBreakdown(candidate);
+    const breakdown = summary?.platform_breakdown ?? summary?.platforms;
+    const row = Array.isArray(breakdown) ? breakdown.find(item => item.platform?.toLowerCase() === platform) : breakdown?.[platform];
+    return row ?? summary?.[platform];
   }
 
   private updateMayoralComparison(): void {
@@ -302,7 +320,6 @@ export class ElectionAnalysisComponent implements OnInit {
   }
 
   get hasMayoralPlatformData(): boolean {
-    if (this.mayoralPeriodBreakdownUnavailable) return false;
     return this.mayoralPlatformData.datasets.some(dataset => dataset.data.some(value => typeof value === 'number' && value > 0));
   }
 
@@ -372,13 +389,19 @@ export class ElectionAnalysisComponent implements OnInit {
 
   countySearch = '';
   mayoralDataUnavailable = false;
-  get mayoralPeriodBreakdownUnavailable(): boolean {
+  private get mayoralPeriodBreakdownUnavailable(): boolean {
     return this.candidates.some(candidate => candidate.mayoralPeriodBreakdownAvailable === false);
+  }
+
+  get mayoralUsesOverallBreakdown(): boolean {
+    return this.mayoralPeriodBreakdownUnavailable
+      && this.candidates.some(candidate => this.mayoralAnnualBreakdowns.has(candidate.name));
   }
 
   mayoralUsingSavedTrend = false;
   private mayoralPeriodRequest = 0;
   private readonly mayoralPeriodCache = new Map<string, any[]>();
+  private mayoralAnnualBreakdowns = new Map<string, any>();
   private mayoralAnnualData?: { startDate: string; endDate: string; rows: any[] };
   readonly mayoralPeriods = [
     { value: 'week', days: 7, label: '7 天' },
@@ -1372,6 +1395,13 @@ export class ElectionAnalysisComponent implements OnInit {
         this.mayoralPeriodCache.set(key, rows);
         if (days === '365') {
           this.mayoralAnnualData = { startDate, endDate, rows };
+          const annualByName = new Map(rows.map(row => [row.name ?? row.candidate_name, row]));
+          const annualById = new Map(rows.filter(row => row.id != null).map(row => [row.id, row]));
+          this.mayoralAnnualBreakdowns.clear();
+          for (const candidate of this.election.candidates) {
+            const summary = annualByName.get(candidate.name) ?? annualById.get(candidate.id);
+            if (summary) this.mayoralAnnualBreakdowns.set(candidate.name, summary);
+          }
           this.updateMayoralMapLeaders(rows);
         }
         this.applyMayoralPeriod(rows);
@@ -1407,13 +1437,11 @@ export class ElectionAnalysisComponent implements OnInit {
         color: this.getPartyColor(candidate.party),
         total: period.total,
         mayoralPeriodBreakdownAvailable,
+        mayoralPeriodBreakdown: mayoralPeriodBreakdownAvailable ? stats : undefined,
         positive,
         negative,
         neutral: Math.max(0, period.total - sentimentTotal),
         positive_rate: sentimentTotal ? Math.round(positive / sentimentTotal * 1000) / 10 : 0,
-        platform_breakdown: stats?.platform_breakdown ?? stats?.platforms ?? {
-          fb: stats?.fb ?? 0, threads: stats?.threads ?? 0, youtube: stats?.youtube ?? 0, ptt: stats?.ptt ?? 0
-        },
         time_series_stats: { ...stats?.time_series_stats, stats_points: period.points },
         visible: previousByName.get(candidate.name)?.visible ?? true
       };
@@ -1688,8 +1716,8 @@ export class ElectionAnalysisComponent implements OnInit {
     const counts = this.platforms.map(platform => {
       const row = this.getMayoralPlatformBreakdown(candidate, platform);
       return {
-        positive: Number(row?.positive ?? row?.p ?? 0),
-        negative: Number(row?.negative ?? row?.n ?? 0)
+        positive: row ? Number(row.positive ?? row.p ?? 0) : null,
+        negative: row ? Number(row.negative ?? row.n ?? 0) : null
       };
     });
     this.barChartData = {
@@ -1739,9 +1767,12 @@ export class ElectionAnalysisComponent implements OnInit {
       return;
     }
 
-    const filtered = this.candidates.filter(candidate => candidate.visible);
+    const filtered = this.candidates.filter(candidate => candidate.visible).map(candidate => ({
+      name: candidate.name,
+      summary: this.getMayoralBreakdown(candidate)
+    }));
     const visibleCandidates = this.currentView === 'map'
-      ? filtered.sort((a, b) => (b.platform_support_total ?? 0) - (a.platform_support_total ?? 0)).slice(0, 10)
+      ? filtered.sort((a, b) => (b.summary?.platform_support_total ?? 0) - (a.summary?.platform_support_total ?? 0)).slice(0, 10)
       : filtered;
 
     if (visibleCandidates.length === 0) {
@@ -1755,13 +1786,7 @@ export class ElectionAnalysisComponent implements OnInit {
     this.platforms.forEach(platform => {
       const pLower = platform.toLowerCase();
 
-      const userCountData = visibleCandidates.map(c => {
-        const counts = c.platform_user_counts;
-        if (counts && typeof counts === 'object') {
-          return Number(counts[pLower] ?? 0);
-        }
-        return 0;
-      });
+      const userCountData = visibleCandidates.map(candidate => candidate.summary?.platform_user_counts?.[pLower] ?? null);
 
       const baseColor = this.platformColors[platform] || '#38bdf8';
 
@@ -1931,48 +1956,37 @@ export class ElectionAnalysisComponent implements OnInit {
   // 【地方選舉專用】縣市圓餅圖
   // ==========================================
   getCurrentCountyBreakdown(): Array<{ candidate_name: string, count: number, percentage: number }> {
-    if (!this.candidates || this.candidates.length === 0) return [];
+    const rows = this.candidates.map(candidate => ({
+      candidate_name: candidate.name,
+      summary: this.getMayoralBreakdown(candidate)
+    }));
+    const totals = new Set(rows.map(row => row.summary?.area_total_stance).filter(total => total > 0));
+    if (totals.size !== 1 || rows.some(row => row.summary?.support_count == null)) return [];
 
-    let areaTotal = 0;
-    let totalCandidateSupport = 0;
+    const [areaTotal] = totals;
+    const supportTotal = rows.reduce((sum, row) => sum + row.summary.support_count, 0);
+    if (supportTotal > areaTotal) return [];
 
-    const breakdown = this.candidates.map(c => {
-      const count = c.support_count ?? c.positive ?? 0;
-      const percentageStr = this.getSupportPercentage(c);
+    const breakdown = rows.map(({ candidate_name, summary }) => ({
+      candidate_name,
+      count: summary.support_count,
+      percentage: summary.support_count / areaTotal * 100
+    })).sort((a, b) => b.count - a.count);
 
-      totalCandidateSupport += count;
-
-      if (!areaTotal) {
-        areaTotal = c.area_total_stance || 0;
-      }
-
-      return {
-        candidate_name: c.name,
-        count: count,
-        percentage: Number(percentageStr)
-      };
-    }).sort((a, b) => b.count - a.count);
-
-    if (!areaTotal) {
-      areaTotal = this.candidates.reduce((sum, c) => sum + (c.support_count ?? c.positive ?? 0) + (c.oppose_count ?? c.negative ?? 0), 0);
+    if (supportTotal < areaTotal) {
+      const count = areaTotal - supportTotal;
+      breakdown.push({ candidate_name: '其他立場', count, percentage: count / areaTotal * 100 });
     }
-
-    const neutralCount = areaTotal > totalCandidateSupport ? (areaTotal - totalCandidateSupport) : 0;
-
-    if (neutralCount > 0) {
-      const neutralPercentage = Number(((neutralCount / areaTotal) * 100).toFixed(1));
-      breakdown.push({
-        candidate_name: '中立 / 未表態',
-        count: neutralCount,
-        percentage: neutralPercentage
-      });
-    }
-
     return breakdown;
   }
 
+  getMayoralCountyStanceShare(): number | null {
+    const name = this.selectedCandidate?.name;
+    return this.getCurrentCountyBreakdown().find(item => item.candidate_name === name)?.percentage ?? null;
+  }
+
   getColorForCandidateName(name: string): string {
-    if (name === '中立 / 未表態') {
+    if (name === '其他立場') {
       return '#475569';
     }
     const candidate = this.candidates.find(c => c.name === name);
