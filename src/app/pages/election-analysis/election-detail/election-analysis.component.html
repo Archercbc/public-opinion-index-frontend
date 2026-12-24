@@ -192,17 +192,18 @@
             <ng-container *ngIf="hoveredCounty.leader; else mapNoSupport">
               <span class="tt-label">{{ mayoralMapLayer === 'results' ? '當選' : '網路支持最多' }}</span>
               <span class="tt-leader">{{ hoveredCounty.leader.name }}</span>
-              <span class="tt-pct">{{ hoveredCounty.percentage }}%</span>
+              <span *ngIf="mayoralMapLayer === 'discussion'" class="tt-label">{{ hoveredCounty.count | number }} 則支持留言</span>
+              <span *ngIf="hoveredCounty.percentage !== undefined" class="tt-pct">{{ hoveredCounty.percentage | number:'1.1-2' }}%</span>
             </ng-container>
-            <ng-template #mapNoSupport><span class="tt-label">暫無網路支持資料</span></ng-template>
+            <ng-template #mapNoSupport><span class="tt-label">{{ mayoralMapLayer === 'results' ? '暫無正式開票資料' : '暫無網路支持資料' }}</span></ng-template>
           </div>
         </div>
 
         <div class="mayoral-map-legend">
-          <span>{{ mayoralMapLayer === 'results' ? '按當選人政黨著色' : '按網路支持聲量最高者的政黨著色' }}</span>
+          <span>{{ mayoralMapLayer === 'results' ? '按當選人政黨著色' : '按整體網路支持留言最多者的政黨著色。期間篩選適用聲量與趨勢。' }}</span>
           <ul aria-label="政黨顏色">
             <li *ngFor="let item of mayoralMapLegend"><span [style.background]="getMayoralPartyColor(item.party)" aria-hidden="true"></span>{{ item.label }}</li>
-            <li *ngIf="mayoralMapLayer === 'discussion'"><span class="mayoral-no-data" aria-hidden="true"></span>無資料</li>
+            <li *ngIf="mayoralMapLayer === 'discussion'"><span class="mayoral-no-data" aria-hidden="true"></span>未取得支持資料</li>
           </ul>
         </div>
       </section>
