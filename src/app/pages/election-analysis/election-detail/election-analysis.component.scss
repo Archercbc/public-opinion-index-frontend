@@ -893,6 +893,7 @@
   .mayoral-candidate-header { display: flex; align-items: center; gap: 0.4rem; }
   .mayoral-candidate-link {
     flex: 1;
+    min-width: 0;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.6rem;
@@ -906,7 +907,7 @@
     font: inherit;
     cursor: pointer;
     strong, small { display: block; overflow-wrap: anywhere; }
-    strong { font-size: clamp(1.35rem, 1.8vw, 1.75rem); line-height: 1.2; }
+    strong { font-size: clamp(1.6rem, 4.4cqw, 2.35rem); line-height: 1.2; }
     small { color: var(--mayoral-muted); margin-top: 0.15rem; font-size: 0.875rem; }
     i { color: var(--ops-teal); font-size: 0.72rem; }
   }
@@ -916,8 +917,8 @@
     position: relative;
     overflow: hidden;
     flex: none;
-    width: clamp(60px, 5vw, 80px);
-    height: clamp(60px, 5vw, 80px);
+    width: clamp(76px, 13cqw, 116px);
+    height: clamp(76px, 13cqw, 116px);
     font-size: 1.5rem;
     border-radius: 16px;
     border: 1px solid var(--mayoral-border);
@@ -1645,7 +1646,11 @@
   .mayoral-roster-status { color: var(--mayoral-muted); font-size: 0.93rem; font-weight: 500; }
   .mayoral-roster-actions .btn-back, .mayoral-add-comparison { min-height: 44px; border-radius: 999px; }
   .mayoral-add-comparison { width: 100%; margin: 0; }
-  .mayoral-candidate-metrics { margin: 0; }
+  .mayoral-candidate-metrics {
+    margin: 0;
+    dt { font-size: clamp(0.9rem, 2cqw, 1.05rem); }
+    dd { margin: 0; font-size: clamp(1.4rem, 3.7cqw, 2.1rem); line-height: 1.2; }
+  }
   .mayoral-compare { min-width: 44px; min-height: 44px; }
 
   @container (min-width: 28rem) {
@@ -1655,8 +1660,8 @@
 
   @container (min-width: 46rem) {
     .mayoral-candidate > .mayoral-candidate-header { grid-column: 1 / 6; }
-    .mayoral-candidate > .mayoral-candidate-metrics { grid-column: 6 / 10; }
-    .mayoral-candidate > .mayoral-add-comparison { grid-column: 10 / -1; }
+    .mayoral-candidate > .mayoral-candidate-metrics { grid-column: 6 / 11; }
+    .mayoral-candidate > .mayoral-add-comparison { grid-column: 11 / -1; justify-self: stretch; width: 100%; }
   }
   .mayoral-add-comparison:disabled { opacity: 0.5; cursor: default; }
   .mayoral-candidate.mayoral-candidate--compared { border-color: rgba(94, 234, 212, 0.48); }
