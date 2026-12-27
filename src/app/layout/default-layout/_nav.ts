@@ -12,16 +12,16 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   {
-    name: '2025立委罷免分析',
-    url: '/taiwan-map',
-    icon: 'fas fa-map',
-    isRecallAnalysis: true // 標識為罷免分析
-  },
-  {
     name: '2026 縣市長選舉',
     url: '/election-2026',
     icon: 'fas fa-check-to-slot',
     isMayoralElection: true
+  },
+  {
+    name: '2025立委罷免分析',
+    url: '/taiwan-map',
+    icon: 'fas fa-map',
+    isRecallAnalysis: true // 標識為罷免分析
   },
   {
     name: '政策議題追蹤',
